@@ -35,7 +35,8 @@
 - Proxy LAN existente reutilizado para áudio OGG/WebM e mídias acima de 24 MiB (exceto GIF); AAC/M4A para áudio, original permanece no host; cliente marca remoteProxy/originalSize/originalMimeType. Homologação iOS e render final pendente.
 - Testes novos: 33 MiB sintéticos em streaming, fragmentação arbitrária, rejeição de JSON/base64 inválidos, limites e cleanup; smoke com Evolution simulada e FFmpeg/FFprobe real para OGG→AAC e preservação do original. CI configurado; resultado deve ser confirmado.
 - Revisão de 02/12/2026: a importação do inbox passa a conferir o ID estável no estado atual da biblioteca em vez de um marcador permanente em `localStorage`; uma mídia removida ou perdida no navegador pode ser importada novamente. Desativar ou trocar a regra agora remove os jobs do projeto, inclusive falhas, sem apagar arquivos recebidos. O teste estático do cache de textura foi alinhado ao contrato atual. Testes de host/supervisor e CI anterior aprovados; reimportação real em dois dispositivos ainda não homologada.
-- Próxima prioridade: homologação real do pareamento por número e transferência, iOS/ARM64, backup dos volumes Evolution e integração de supervisor no bootstrap final F13. Sem merge até aprovação do proprietário.
+- Backup offline do host inclui a sessão, banco, Redis e configuração da Evolution quando instalada. Testado com Docker simulado e arquivos tar verificados; restauração e reconexão em host real seguem pendentes.
+- Próxima prioridade: homologação real do pareamento por número e transferência, iOS/ARM64, ensaio real de restauração da Evolution e integração de supervisor no bootstrap final F13. Sem merge até aprovação do proprietário.
 
 ## F13 — Servidor Docker Mobile autônomo e atualização automática (PRIORIDADE P0)
 

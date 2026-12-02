@@ -50,3 +50,8 @@ O endpoint de mídia da Evolution retorna JSON com base64. O Editor agora decodi
 O cliente usa o proxy LAN já existente para áudio OGG/WebM e mídias acima de 24 MiB (exceto GIF). O FFmpeg produz M4A/AAC para áudio; a referência mantém remoteProxy, originalSize e originalMimeType para não substituir o original sincronizado. A compatibilidade de reprodução/exportação em Safari iOS requer teste real. Os testes incluem streaming de 33 MiB sintéticos, JSON/padding inválidos e smoke com Evolution simulada e FFmpeg real OGG→AAC, preservando o original. Não representam pareamento real.
 
 Pendente: validar CI do terceiro lote, testar arquivo grande real no dispositivo, Safari/iOS e render final com proxy, parear telefone de teste, integrar backup e provisionamento definitivo F13. Main permanece inalterada.
+
+
+## Backup offline da sessão Evolution
+
+O [backup do host](../mobile/README.md#backup-e-ativação) agora detecta a instalação e guarda os volumes `instances`, `database` e `redis`, além de `.cut-editor/modules/evolution.env`, no mesmo backup dos projetos do Editor. Pare ambos os stacks antes de rodar o backup. A configuração contém credenciais: mantenha o backup em armazenamento privado e preferencialmente criptografado. Não restaura nem reconecta a conta automaticamente. Os testes usam Docker simulado e arquivos tar controlados; a restauração dos volumes e a reconexão com telefone ainda precisam de homologação em host descartável.

@@ -87,6 +87,8 @@ No modo Lite, incluir --lite nos comandos de staging, backup, ativação e inici
 Feche todos os clientes, finalize render/uploads e sincronize/salve os projetos antes de parar os containers. O mecanismo automático de exclusão de novas sessões ainda não existe. Não reabra o Editor até acabar a manutenção. Use o mesmo nome Compose, perfil e .env da instalação. Exemplo perfil completo:
 
 ```sh
+# Execute o stop abaixo apenas se a Evolution estiver instalada.
+docker compose --project-name cut-editor-evolution --env-file .cut-editor/modules/evolution.env -f deploy/modules/evolution/compose.yml stop
 docker compose stop
 python3 deploy/mobile/backup.py /caminho/privado/backup-novo --maintenance-confirmed
 python3 deploy/mobile/host.py start
@@ -94,6 +96,8 @@ python3 deploy/mobile/host.py start
 # Substitua SCHEMA_CONFIRMADO pelo identificador efetivamente validado.
 python3 deploy/mobile/updater.py activate --maintenance-confirmed --backup-receipt /caminho/privado/backup-novo/receipt.json --baseline-schema SCHEMA_CONFIRMADO
 ```
+
+Se detectar a Evolution instalada, o backup inclui automaticamente os volumes de sessão, PostgreSQL e Redis do módulo e sua configuração local. Se o módulo estiver rodando, com configuração ausente ou com volumes incompletos, o comando para sem emitir um recibo. Backups anteriores não incluem o módulo. Ao fim da manutenção, após confirmar que o Editor voltou, retome os containers existentes da Evolution com o mesmo comando Compose acima, trocando `stop` por `start`. Não use `down -v`.
 
 O backup usa a imagem PostgreSQL existente somente para executar tar com volumes montados em leitura, sem rede, após verificar que não há containers ativos do projeto ou usando os volumes. Arquiva .env e configurações: os arquivos contêm segredos, guarde em armazenamento privado e preferencialmente criptografado. Não contém dados exclusivos do navegador. Verifica leitura dos arquivos tar e hashes; ainda não comprova restauração integral. O backup deve ser feito imediatamente antes da ativação, sem reabrir clientes ou executar jobs entre etapas.
 
