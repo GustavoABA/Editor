@@ -99,13 +99,13 @@ export async function configure(projectId:string,enabled:boolean,sender:unknown)
   if(!validProject(projectId))throw Error("Projeto inválido.");
   return exclusive(async()=>{
     const all=await rules();
-    if(!enabled){all[projectId]={enabled:false,sender:all[projectId]?.sender??"",enabledAt:0};await write(path.join(root,"projects.json"),all);return;}
+    if(!enabled){all[projectId]={enabled:false,sender:all[projectId]?.sender??"",enabledAt:0};await write(path.join(root,"projects.json"),all);await removeProjectJobs(projectId);return;}
     if(!await readProject(projectId))throw Error("Salve o projeto no host antes de ativar.");
     const n=phone(sender);
     if(!n)throw Error("Informe o remetente com DDI e DDD.");
     if(await connection(await host())!=="open")throw Error("Conecte o WhatsApp primeiro.");
     if(Object.entries(all).some(([id,rule])=>id!==projectId&&rule.enabled&&rule.sender===n))throw Error("Este remetente já está ativo em outro projeto. Desative-o lá primeiro.");
-    all[projectId]={enabled:true,sender:n,enabledAt:Date.now()};await write(path.join(root,"projects.json"),all);
+    all[projectId]={enabled:true,sender:n,enabledAt:Date.now()};await write(path.join(root,"projects.json"),all);await removeProjectJobs(projectId);
   });
 }
 export async function authorizedWebhook(secret:string){
@@ -121,6 +121,11 @@ async function listJobs(){
     if(job)all.push(job);
   }
   return all;
+}
+async function removeProjectJobs(projectId:string){
+  for(const job of await listJobs()){
+    if(job.projectId===projectId)await rm(jobPath(job.id),{force:true});
+  }
 }
 function sameRule(a:Rule|undefined,b:Rule){return a?.enabled===true&&a.sender===b.sender&&a.enabledAt===b.enabledAt;}
 export async function receive(payload:unknown){

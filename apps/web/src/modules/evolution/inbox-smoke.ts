@@ -46,7 +46,8 @@ try{
   assert.deepEqual(await api.receive(payload("first")),{duplicate:true});
   await api.receive(payload("cancelled"));
   await api.configure("project-a",false,null);
-  assert.equal((await api.work()).ignored,true);
+  assert.equal((await api.status("project-a")).queue.length,0);
+  assert.equal((await api.work()).processed,false);
   assert.equal((await api.status("project-a")).items.length,1);
   assert.deepEqual(await api.receive(payload("disabled")),{ignored:true});
   await api.receive(payload("retry","5511888888888"));
