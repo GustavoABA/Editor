@@ -1,5 +1,6 @@
 "use client";
 
+import { firstEditCommands, GENERATE_CAPTIONS } from "@/automation/caption-plan";
 import { useState } from "react";
 import { Bot, CheckCircle2, Play, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { useEditor } from "@/editor/use-editor";
 import { extractTimelineAudio } from "@/media/mediabunny";
 import { decodeAudioToFloat32 } from "@/media/audio";
 import { findAudioPeaks } from "@/automation/audio-peaks";
+
 
 type PlannedCommand = {
 	type: string;
@@ -49,6 +51,8 @@ function parsePlan(value: unknown): EditingPlan | null {
 
 function commandLabel(command: PlannedCommand): string {
 	switch (command.type) {
+		case GENERATE_CAPTIONS:
+			return "Gerar legendas da fala após os cortes";
 		case "auto_cut":
 			return `Auto Cut (${String(command.payload.preset)})`;
 		case "set_caption_style":
@@ -92,7 +96,8 @@ async function enqueueAndWait({
 		throw new Error("Não foi possível enviar a ação ao editor");
 	}
 	const commandId = created.command.id;
-	const deadline = Date.now() + 120_000;
+	// CPU do host e fallback Whisper podem consumir dez minutos cada.
+	const deadline = Date.now() + 30 * 60_000;
 	while (Date.now() < deadline) {
 		await new Promise((resolve) => setTimeout(resolve, 500));
 		const response = await fetch(`/api/automation/commands/${commandId}`, {
@@ -109,7 +114,7 @@ async function enqueueAndWait({
 			);
 		}
 	}
-	throw new Error("O editor demorou demais para aplicar o plano");
+	throw new Error("Tempo limite atingido. Confira a timeline antes de tentar de novo.");
 }
 
 export function OllamaAssistant() {
@@ -117,14 +122,17 @@ export function OllamaAssistant() {
 	const [instruction, setInstruction] = useState("");
 
 	const [plan, setPlan] = useState<EditingPlan | null>(null);
+	const [target, setTarget] = useState<{ projectId: string; sceneId: string } | null>(null);
 	const [isPlanning, setIsPlanning] = useState(false);
 	const [isApplying, setIsApplying] = useState(false);
 
-	const createPlan = async () => {
-		if (instruction.trim().length < 3) return;
+	const createPlan = async ({ prompt }: { prompt: string }) => {
+		if (prompt.trim().length < 3) return;
 		setIsPlanning(true);
 		setPlan(null);
 		try {
+			const projectId = editor.project.getActive().metadata.id;
+			const sceneId = editor.scenes.getActiveScene().id;
 			// A compact real audio feature summary lets the AI select beat-aligned
 			// HyperFrames. Raw media stays in the browser; no audio is uploaded
 			// to the selected external language model.
@@ -147,7 +155,7 @@ export function OllamaAssistant() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					sessionId: getAutomationSessionId(),
-					instruction: instruction.trim(),
+					instruction: prompt.trim(),
 					audioAnalysis,
 				}),
 			});
@@ -162,6 +170,7 @@ export function OllamaAssistant() {
 			const parsed = parsePlan(body);
 			if (!parsed) throw new Error("A IA devolveu um plano inválido");
 			setPlan(parsed);
+			setTarget({ projectId, sceneId });
 		} catch (error) {
 			toast.error("Falha ao planejar a edição", {
 				description: error instanceof Error ? error.message : undefined,
@@ -172,16 +181,22 @@ export function OllamaAssistant() {
 	};
 
 	const applyPlan = async () => {
-		if (!plan || plan.commands.length === 0) return;
+		if (!plan || plan.commands.length === 0 || !target) return;
+		if (editor.project.getActiveOrNull()?.metadata.id !== target.projectId ||
+			editor.scenes.getActiveSceneOrNull()?.id !== target.sceneId) {
+			setPlan(null);
+			toast.error("O projeto ou a cena mudou. Monte o plano novamente.");
+			return;
+		}
 		setIsApplying(true);
 		try {
 			const sessionId = getAutomationSessionId();
 			await enqueueAndWait({
 				sessionId,
-				command: { type: "apply_plan", payload: { commands: plan.commands } },
+				command: { type: "apply_plan", payload: { commands: plan.commands, ...target } },
 			});
 			toast.success("Plano da IA aplicado", {
-				description: `${plan.commands.length} ação(ões) aplicadas como uma transação.`,
+				description: "Confira os cortes e as legendas na timeline editável.",
 			});
 			setPlan(null);
 		} catch (error) {
@@ -211,9 +226,31 @@ export function OllamaAssistant() {
 				<span className="text-muted-foreground text-xs">IA principal definida em Conexões (com fallback)</span>
 			</label>
 			<p className="text-muted-foreground text-[10px]">Configure chaves e modelos nas variáveis de ambiente do host. Nenhuma chave é enviada pelo navegador.</p>
+			<Button
+				type="button"
+				className="w-full"
+				disabled={isPlanning || isApplying}
+				onClick={() => {
+					const project = editor.project.getActiveOrNull();
+					const scene = editor.scenes.getActiveSceneOrNull();
+					if (!project || !scene || editor.timeline.getTotalDuration() <= 0) {
+						toast.error("Coloque um vídeo com fala na timeline primeiro.");
+						return;
+					}
+					setTarget({ projectId: project.metadata.id, sceneId: scene.id });
+					setPlan({
+						provider: "Local",
+						model: "Auto Cut + transcrição",
+						summary: "Remove pausas e gera legendas em português na timeline já cortada. Não precisa de um modelo de chat configurado.",
+						commands: firstEditCommands(),
+					});
+				}}
+			>
+				Montar primeira edição · cortes e legendas
+			</Button>
 			<Textarea
 				aria-label="Pedido para a IA"
-				placeholder="Ex.: remova pausas e deixe as legendas sociais embaixo"
+				placeholder="Ex.: remova pausas e gere legendas sociais embaixo"
 				value={instruction}
 				onChange={(event) => {
 					setInstruction(event.target.value);
@@ -226,7 +263,7 @@ export function OllamaAssistant() {
 				type="button"
 				variant="outline"
 				className="w-full gap-2"
-				onClick={() => void createPlan()}
+				onClick={() => void createPlan({ prompt: instruction })}
 				disabled={instruction.trim().length < 3 || isPlanning || isApplying}
 			>
 				{isPlanning ? <Spinner /> : <Sparkles className="size-4" />}

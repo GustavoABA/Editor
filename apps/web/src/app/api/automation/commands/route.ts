@@ -1,3 +1,4 @@
+import { canRunCaptionPlan, GENERATE_CAPTIONS, parseCaptionPlan } from "@/automation/caption-plan";
 import { NextResponse } from "next/server";
 import { authorizeAutomationRequest } from "@/server-automation/auth";
 import {
@@ -22,6 +23,7 @@ const ALLOWED_COMMANDS = new Set([
 ]);
 
 const TRANSACTION_COMMANDS = new Set([
+	GENERATE_CAPTIONS,
 	"auto_cut",
 	"set_caption_style",
 	"split_at",
@@ -38,8 +40,9 @@ function isTransactionalPlan(value: Record<string, unknown>): boolean {
 	const commands = value.commands;
 	return Array.isArray(commands) && commands.length > 0 && commands.length <= 12 && commands.every(
 		(command) => isRecord(command) && typeof command.type === "string" &&
-			TRANSACTION_COMMANDS.has(command.type) && isRecord(command.payload),
-	);
+			TRANSACTION_COMMANDS.has(command.type) && isRecord(command.payload) &&
+			(command.type !== GENERATE_CAPTIONS || parseCaptionPlan(command.payload) !== null),
+	) && canRunCaptionPlan(commands);
 }
 
 export async function GET(request: Request) {

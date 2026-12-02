@@ -137,6 +137,8 @@ The app will be available at [http://localhost:3100](http://localhost:3100).
 
 ### LAN editing and automation
 
+Visão do produto e fluxo atual: [edição automática por IA na LAN](docs/ai-editing-lan.md).
+
 This installation also includes host-side rendering, a native Rust Auto Cut engine, reviewed Ollama edit plans, MCP tools, improved captions/transitions and bidirectional n8n media exchange. See [LAN, MCP, Ollama and n8n automation](docs/lan-automation.md) for setup, endpoints and diagnostics.
 
 ## Contributing

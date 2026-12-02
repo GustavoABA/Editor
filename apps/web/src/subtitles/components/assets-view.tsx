@@ -8,20 +8,15 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useReducer, useRef, useState } from "react";
-import { extractTimelineAudio } from "@/media/mediabunny";
 import { useEditor } from "@/editor/use-editor";
 import { TRANSCRIPTION_DIAGNOSTICS_SCOPE } from "@/transcription/diagnostics";
-import { DEFAULT_TRANSCRIPTION_SAMPLE_RATE } from "@/transcription/audio";
 import { TRANSCRIPTION_LANGUAGES } from "@/transcription/supported-languages";
 import type {
 	TranscriptionLanguage,
 	TranscriptionProgress,
 } from "@/transcription/types";
-import { transcriptionService } from "@/services/transcription/service";
-import { getLanToken } from "@/lan-sync/client";
-import { decodeAudioToFloat32, audibleTimelineEnd } from "@/media/audio";
-import { buildCaptionChunks, groupTimedWords } from "@/transcription/caption";
 import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
+import { generateTimelineCaptions } from "@/subtitles/generate";
 import { parseSubtitleFile } from "@/subtitles/parse";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -172,84 +167,10 @@ export function Captions() {
 	const handleGenerateTranscript = async () => {
 		dispatch({ type: "start", step: "Extraindo áudio da timeline..." });
 		try {
-			const tracks = editor.scenes.getActiveScene().tracks;
-			const mediaAssets = editor.media.getAssets();
-			const audioEnd = audibleTimelineEnd({ tracks, mediaAssets });
-			if (audioEnd <= 0) throw new Error("Coloque um vídeo ou áudio com som na timeline.");
-			const projectId = editor.project.getActive().metadata.id;
-			const sceneId = editor.scenes.getActiveScene().id;
-			const audioBlob = await extractTimelineAudio({ tracks, mediaAssets, totalDuration: audioEnd });
-
-			dispatch({ type: "update_step", step: "Preparando áudio..." });
-			const warnings: string[] = [];
-			let result: { text: string; segments: Array<{ text: string; start: number; end: number }>; language: string };
-						const token = getLanToken();
-			try {
-				if (transcriptionEngine === "browser") throw new Error("Whisper no navegador selecionado.");
-				if (!token) throw new Error("Token LAN não configurado. Conecte-se ao host para usar a CPU do servidor.");
-				dispatch({ type: "update_step", step: "Transcrição CPU no host (carregando modelo, se necessário)..." });
-				const response = await fetch("/api/transcription/parakeet", {
-					method: "POST",
-					headers: {
-						"Content-Type": "audio/wav",
-						"x-lan-sync-token": token,
-						"x-transcription-engine": transcriptionEngine,
-						"x-transcription-language": selectedLanguage,
-					},
-					body: audioBlob,
-					signal: AbortSignal.timeout(610_000),
-				});
-				const body: unknown = await response.json().catch(() => null);
-				if (!response.ok || !body || typeof body !== "object") {
-					const message = body && typeof body === "object" && "error" in body &&
-						typeof body.error === "string" ? body.error : "Resposta inválida do host.";
-					throw new Error("HTTP " + response.status + ": " + message);
-				}
-				const transcript = body as Record<string, unknown>;
-				if (!Array.isArray(transcript.segments)) throw new Error("Segmentos inválidos do host.");
-				const engine = typeof transcript.engine === "string" && transcript.engine.startsWith("faster-whisper/") ? "Whisper CPU" : "Parakeet Redux";
-				activityLog.record({ source: "transcription", message: "Transcrição concluída pelo host: " + engine });
-				if (transcriptionEngine === "parakeet" && engine === "Whisper CPU") warnings.push("Parakeet indisponível nesta CPU; usado Whisper CPU no host.");
-								result = {
-					text: typeof transcript.text === "string" ? transcript.text : "",
-					segments: transcript.segments as Array<{ text: string; start: number; end: number }>,
-					language: typeof transcript.language === "string" ? transcript.language : "auto",
-				};
-			} catch (hostError) {
-				const reason = hostError instanceof Error ? hostError.message : "Host indisponível.";
-				if (transcriptionEngine !== "browser") {
-					warnings.push(reason);
-					activityLog.record({ source: "transcription", level: "warn", message: reason });
-				}
-				dispatch({ type: "update_step", step: transcriptionEngine === "browser" ? "Whisper no navegador..." : "Host indisponível; tentando Whisper no navegador..." });
-				try {
-					const { samples } = await decodeAudioToFloat32({ audioBlob, sampleRate: DEFAULT_TRANSCRIPTION_SAMPLE_RATE });
-					let timeout: ReturnType<typeof setTimeout> | undefined;
-					try {
-						result = await Promise.race([
-							transcriptionService.transcribe({
-								audioData: samples,
-								language: selectedLanguage === "auto" ? "pt" : selectedLanguage,
-								onProgress: handleProgress,
-							}),
-							new Promise<never>((_, reject) => { timeout = setTimeout(() => {
-								transcriptionService.terminate();
-								reject(new Error("Tempo limite do Whisper no navegador excedido."));
-							}, 600_000); }),
-						]);
-					} finally { clearTimeout(timeout); }
-					warnings.push("Transcrição gerada pelo Whisper no navegador." + (selectedLanguage === "auto" ? " Auto no navegador utiliza português; selecione outro idioma quando necessário." : ""));
-				} catch (browserError) {
-					throw new Error((transcriptionEngine === "browser" ? "" : reason + " | ") + "Whisper navegador: " + (browserError instanceof Error ? browserError.message : "falha desconhecida"));
-				}
-			}
-
-			if (editor.project.getActiveOrNull()?.metadata.id !== projectId || editor.scenes.getActiveSceneOrNull()?.id !== sceneId) throw new Error("O projeto ou a cena mudou durante a transcrição. Gere novamente.");
-			dispatch({ type: "update_step", step: "Gerando legendas..." });
-			const captionChunks = buildCaptionChunks({
-				segments: groupTimedWords({ segments: result.segments, wordsPerChunk: wordsPerCaption }),
-				maxEndSeconds: audioEnd / TICKS_PER_SECOND,
-				wordsPerChunk: wordsPerCaption,
+			const { captionChunks, warnings } = await generateTimelineCaptions({
+				editor, selectedLanguage, transcriptionEngine, wordsPerCaption,
+				onStep: (step) => dispatch({ type: "update_step", step }),
+				onProgress: handleProgress,
 			});
 
 			if (!insertCaptions({ captions: captionChunks })) {

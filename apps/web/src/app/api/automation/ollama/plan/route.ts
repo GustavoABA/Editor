@@ -1,3 +1,4 @@
+import { GENERATE_CAPTIONS, parseCaptionPlan } from "@/automation/caption-plan";
 import { NextResponse } from "next/server";
 import { authorizeAutomationRequest } from "@/server-automation/auth";
 import { readAutomationSession } from "@/server-automation/store";
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PLANNED_COMMAND_TYPES = new Set([
+	GENERATE_CAPTIONS,
 	"auto_cut",
 	"set_caption_style",
 	"split_at",
@@ -48,6 +50,10 @@ function parseCommand(value: unknown): PlannedCommand | null {
 	}
 	const payload = value.payload;
 	switch (value.type) {
+		case GENERATE_CAPTIONS: {
+			const params = parseCaptionPlan(payload);
+			return params ? { type: value.type, payload: params } : null;
+		}
 		case "auto_cut":
 			return ["gentle", "balanced", "dynamic"].includes(
 				String(payload.preset),
@@ -247,7 +253,7 @@ export async function POST(request: Request) {
 			messages: [
 				{
 					role: "system",
-					content: "Você é um assistente de edição do OpenCut Classic. Responda somente com JSON: summary string e commands array. Use apenas comandos permitidos. Nunca invente trackId ou elementId: copie-os do snapshot. auto_cut usa gentle, balanced ou dynamic. set_caption_style usa placement top, middle ou bottom e preset clean, box ou social. split_at usa seconds. delete_elements recebe elements com trackId e elementId. update_text recebe trackId, elementId e content. insert_hyperframes usa title (até 100 caracteres), durationSeconds (0.3 a 8), mode beats para sobrepor texto nas batidas do áudio ou mode time com startSeconds. Um HyperFrame será sempre uma camada de texto editável e não executará HTML/JS gerado. Use os picos em audioAnalysis para decidir, e identifique se a análise contém somente energia, não transcrição. Não exporte, não desfaça/refaça, não apague mídia e não execute ações fora do pedido.",
+					content: "Você é um assistente de edição do OpenCut Classic. Responda somente com JSON: summary string e commands array. Use apenas comandos permitidos. Nunca invente trackId ou elementId: copie-os do snapshot. auto_cut usa gentle, balanced ou dynamic. Para criar legendas da fala, use generate_captions com language auto, pt, en ou es, placement top, middle ou bottom e preset clean, box ou social. Use uma única vez, no fim do plano, depois dos cortes. Para mudar legendas já existentes, use set_caption_style com placement e preset; não confunda estilo com transcrição. split_at usa seconds. delete_elements recebe elements com trackId e elementId. update_text recebe trackId, elementId e content. insert_hyperframes usa title (até 100 caracteres), durationSeconds (0.3 a 8), mode beats para sobrepor texto nas batidas do áudio ou mode time com startSeconds. Um HyperFrame será sempre uma camada de texto editável e não executará HTML/JS gerado. Use os picos em audioAnalysis para decidir, e identifique se a análise contém somente energia, não transcrição. Não exporte, não desfaça/refaça, não apague mídia e não execute ações fora do pedido.",
 				},
 				{
 					role: "user",
@@ -266,12 +272,15 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: "Provider returned invalid plan" }, { status: 502 });
 	}
 	const elementIndex = buildElementIndex(session.snapshot);
-	const commands = rawPlan.commands.slice(0, 12).flatMap((command) => {
+	const parsedCommands = rawPlan.commands.slice(0, 12).flatMap((command) => {
 		const parsed = parseCommand(command);
 		if (!parsed) return [];
 		const reconciled = reconcileCommand({ command: parsed, elements: elementIndex });
 		return reconciled ? [reconciled] : [];
 	});
+	const captions = parsedCommands.find((command) => command.type === GENERATE_CAPTIONS);
+	const commands = parsedCommands.filter((command) => command.type !== GENERATE_CAPTIONS);
+	if (captions) commands.push(captions);
 	return NextResponse.json({
 		model: completion.model,
 		provider: completion.provider,

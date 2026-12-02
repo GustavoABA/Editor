@@ -1,5 +1,8 @@
 "use client";
 
+import { canRunCaptionPlan, GENERATE_CAPTIONS, parseCaptionPlan } from "@/automation/caption-plan";
+import { CaptionTimelineChanged, generateTimelineCaptions } from "@/subtitles/generate";
+import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
 import { useEffect } from "react";
 import {
 	analyzeTimelineForAutoCut,
@@ -11,6 +14,7 @@ import type { ExportQuality } from "@/export";
 import { createServerRenderJob } from "@/server-render/client";
 import {
 	CAPTION_PLACEMENT_VALUES,
+	applyCaptionPresentation,
 	CAPTION_PRESET_VALUES,
 	type CaptionPlacement,
 	type CaptionPreset,
@@ -33,6 +37,7 @@ type AutomationCommand = {
 };
 
 const TRANSACTION_COMMAND_TYPES = new Set([
+	GENERATE_CAPTIONS,
 	"auto_cut",
 	"set_caption_style",
 	"split_at",
@@ -183,7 +188,13 @@ async function executeCommand({
 					? [{ id: command.id, type: value.type, payload: value.payload }]
 					: [],
 			);
-			if (commands.length !== rawCommands.length) throw new Error("Invalid automation plan command");
+			if (commands.length !== rawCommands.length || !canRunCaptionPlan(commands)) throw new Error("Invalid automation plan command");
+			const originalProjectId = editor.project.getActive().metadata.id;
+			const originalSceneId = editor.scenes.getActiveScene().id;
+			if ((command.payload.projectId !== undefined && command.payload.projectId !== originalProjectId) ||
+				(command.payload.sceneId !== undefined && command.payload.sceneId !== originalSceneId)) {
+				throw new Error("O projeto ou a cena mudou. Monte o plano novamente.");
+			}
 			const checkpoint = editor.command.createCheckpoint();
 			try {
 				const results: Record<string, unknown>[] = [];
@@ -192,7 +203,14 @@ async function executeCommand({
 				}
 				return { applied: results.length, results };
 			} catch (error) {
-				editor.command.rollbackTo({ checkpoint });
+				if (editor.project.getActiveOrNull()?.metadata.id === originalProjectId &&
+					editor.scenes.getActiveSceneOrNull()?.id === originalSceneId &&
+					!(error instanceof CaptionTimelineChanged)) {
+					editor.command.rollbackTo({ checkpoint });
+				}
+				if (error instanceof CaptionTimelineChanged) {
+					throw new Error(error.message + " Confira na timeline as etapas já concluídas.");
+				}
 				throw error;
 			}
 		}
@@ -210,6 +228,26 @@ async function executeCommand({
 				cuts: analysis.cutRanges.length,
 				removedDurationSeconds: analysis.removedDurationSeconds,
 			};
+		}
+		case GENERATE_CAPTIONS: {
+			const settings = parseCaptionPlan(command.payload);
+			if (!settings) throw new Error("Configuração de legendas inválida.");
+			const tracks = editor.scenes.getActiveScene().tracks;
+			const { captionChunks, warnings } = await generateTimelineCaptions({
+				editor,
+				selectedLanguage: settings.language,
+				transcriptionEngine: "parakeet",
+				wordsPerCaption: 5,
+			}).catch((error: unknown) => {
+				if (editor.scenes.getActiveSceneOrNull()?.tracks !== tracks) throw new CaptionTimelineChanged();
+				throw error;
+			});
+			const captions = captionChunks.map((caption) => applyCaptionPresentation({
+				caption, placement: settings.placement, preset: settings.preset,
+			}));
+			const trackId = insertCaptionChunksAsTextTrack({ editor, captions });
+			if (!trackId) throw new Error("Nenhuma legenda gerada. Confira se há fala audível na timeline.");
+			return { trackId, captions: captions.length, warnings };
 		}
 		case "set_caption_style": {
 			const placement = requireString({
