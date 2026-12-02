@@ -37,9 +37,8 @@ export function EvolutionBridge(){
         for(const item of s.items){
           if(stopped||editor.project.getActiveOrNull()?.metadata.id!==projectId)break;
           if(editor.media.getAssets().some(a=>a.id===item.id))continue;
-          const key="cut-editor-wa-imported:"+projectId+":"+item.id;
+          const key=projectId+":"+item.id;
           try{
-            if(localStorage.getItem(key)==="1")continue;
             if((retry.current.get(key)??0)>Date.now())continue;
             const proxy=needsEditingProxy(item.mimeType,item.size);
             let file:File;
@@ -58,7 +57,7 @@ export function EvolutionBridge(){
             const asset=proxy?{...assets[0],name:item.name,remoteProxy:true,originalSize:item.size,originalMimeType:item.mimeType}:assets[0];
             const added=await editor.media.addMediaAsset({projectId,asset,assetId:item.id});
             if(!added)throw Error("Não foi possível salvar a mídia.");
-            localStorage.setItem(key,"1");
+            retry.current.delete(key);
             toast.success("WhatsApp: "+item.name+" adicionado às mídias.");
           }catch(e){
             retry.current.set(key,Date.now()+60_000);

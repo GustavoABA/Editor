@@ -14,7 +14,7 @@ describe("external video texture cache", () => {
 		expect(
 			canReuseExternalTexture({
 				previous,
-				next: { kind: "external", id: "video", ...previous, frameVersion: 2 },
+				next: { ...previous, frameVersion: 2 },
 			}),
 		).toBe(false);
 	});
@@ -22,8 +22,6 @@ describe("external video texture cache", () => {
 	test("reuses an unchanged frame", () => {
 		const source = {};
 		const texture = {
-			kind: "external" as const,
-			id: "video",
 			source,
 			width: 640,
 			height: 360,
