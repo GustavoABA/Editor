@@ -76,9 +76,19 @@ jobs:
           expect(b'# ', 30)
           client.sendall(b'docker run --rm hello-world && echo CUT_EDITOR_CONTAINER_OK\n')
           expect(b'CUT_EDITOR_CONTAINER_OK', 180)
+          client.sendall(b'printf CUT_EDITOR_VM_PORT_OK > /tmp/index.html; for port in 3100 3101 8443; do python3 -m http.server "$port" --bind 0.0.0.0 --directory /tmp >"/tmp/http-$port.log" 2>&1 & done; echo CUT_EDITOR_PORTS_READY\n')
+          expect(b'CUT_EDITOR_PORTS_READY', 30)
           client.close()
           print('Docker ran a real ARM64 container inside the guest.')
           PY
+          for port in 3100 3101 8443; do
+            for attempt in $(seq 1 20); do
+              if curl --fail --silent --show-error --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null | grep -qx CUT_EDITOR_VM_PORT_OK; then break; fi
+              if (( attempt == 20 )); then echo "Guest port $port did not reach the host" >&2; exit 1; fi
+              sleep 1
+            done
+          done
+          echo 'All three forwarded application ports reached the host.'
           bash deploy/mobile/android/start_vm.sh stop "$assets"
           mv "$assets/serial.log" "$assets/serial-first-boot.log"
           sleep 2
