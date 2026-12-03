@@ -29,8 +29,11 @@ class DockerBackupTests(unittest.TestCase):
             image = "alpine:3.22"
 
             def docker(*args):
-                return subprocess.run(["docker", *args], check=True, cwd=root,
+                result = subprocess.run(["docker", *args], cwd=root,
                     capture_output=True, text=True, timeout=120)
+                if result.returncode:
+                    raise RuntimeError("Docker smoke: " + result.stderr.strip())
+                return result
 
             def compose(project, volumes, filename):
                 path = root/filename
@@ -41,12 +44,12 @@ class DockerBackupTests(unittest.TestCase):
                 }))
                 return ("compose", "-p", project, "-f", str(path))
 
-            editor_args = compose(base, backup.REQUIRED, "editor-smoke.json")
-            module_args = compose(evolution, backup.EVOLUTION_REQUIRED, "module-smoke.json")
+            editor_args = compose(base, backup.REQUIRED, "editor-smoke.yml")
+            module_args = compose(evolution, backup.EVOLUTION_REQUIRED, "module-smoke.yml")
             for name in backup.CONFIGS:
                 config = root/name
                 config.parent.mkdir(parents=True, exist_ok=True)
-                config.write_text("test fixture\n")
+                config.write_text("SMOKE_FIXTURE=1\n" if name == ".env" else "test fixture\n")
             state = root/".cut-editor"
             env = state/"modules"/"evolution.env"
             env.parent.mkdir(parents=True)
@@ -75,7 +78,6 @@ class DockerBackupTests(unittest.TestCase):
                 for args in (editor_args, module_args):
                     self.assertEqual(docker(*args, "ps", "-q").stdout, "")
             finally:
-                try:
-                    docker(*module_args, "down", "--volumes")
-                finally:
-                    docker(*editor_args, "down", "--volumes")
+                for args in (module_args, editor_args):
+                    subprocess.run(["docker", *args, "down", "--volumes"], cwd=root,
+                        capture_output=True, text=True, timeout=120)
