@@ -20,18 +20,18 @@ Android ARM64 + Termux:Boot
   -> QEMU ARM64 (KVM se existir; TCG caso contrário)
     -> Linux guest + Docker Engine + Compose + volumes no disco persistente da VM
       -> Cut Editor Lite: web, banco, Redis, proxy Redis, Caddy, MCP HTTP
-  -> encaminhamento explícito de 3100/443 no Android/Wi-Fi
+  -> encaminhamento explícito de 3100/3101/443 no Android/Wi-Fi
   -> navegador de outro dispositivo na mesma LAN
 ```
 
-O `host.py` deve rodar **no guest**, no mesmo filesystem visível ao daemon, com `--lan-host` apontando para o IPv4 Wi-Fi do Android quando necessário. O autodetector de rota do guest pode retornar IP privado da VM, que não é o endereço do telefone. Publicar 3100/443 no telefone exige teste a partir de outro dispositivo; `curl localhost` dentro da VM não prova LAN. HTTPS exige certificado/CA confiável nos clientes. Não abrir a API Docker na LAN.
+O `host.py` deve rodar **no guest**, no mesmo filesystem visível ao daemon, com `--lan-host` apontando para o IPv4 Wi-Fi do Android quando necessário. O autodetector de rota do guest pode retornar IP privado da VM, que não é o endereço do telefone. Publicar 3100/3101/443 no telefone exige teste a partir de outro dispositivo; `curl localhost` dentro da VM não prova LAN. HTTPS exige certificado/CA confiável nos clientes. Não abrir a API Docker na LAN.
 
 O perfil Lite atual inicia sem o modelo local e sem transcrição; ele serve para medir bootstrap e edição básica, mas **não comprova o fallback HyperFrames ou a análise de áudio**. Essas funções exigem teste posterior com os motores ativos e medições de RAM, tempo, temperatura e armazenamento. O fallback CPU no perfil completo pode ser inviável em celulares com pouca memória; a interface deve informar a indisponibilidade de forma explícita.
 
 ## Roadmap com critérios de saída
 
 1. **Base reproduzível (em andamento):** fixar imagens externas por digest de índice OCI que inclua AMD64 e ARM64; CI deve validar Compose Full/Lite e build das imagens próprias. Evidência deste lote: cinco índices consultados com `docker buildx imagetools inspect` em 03/12/2026 e smoke AMD64 aprovado. O [smoke nativo ARM64 Lite](https://github.com/GustavoABA/Editor/actions/runs/47021531208) também passou: compilou web/MCP, iniciou dependências pinadas e verificou HTTP/HTTPS. Falta release candidata completa e execução no telefone.
-2. **Protótipo Android ARM64:** registrar modelo/Android/RAM/armazenamento, iniciar VM Linux e comprovar `docker info`, `docker compose version`, `hello-world` e espaço do filesystem do daemon. Testar 3100/443 a partir de PC na mesma Wi-Fi, inclusive depois de reboot e sem internet. Medir TCG versus KVM quando disponível. Não alegar compatibilidade geral a partir de emulador.
+2. **Protótipo Android ARM64:** registrar modelo/Android/RAM/armazenamento, iniciar VM Linux e comprovar `docker info`, `docker compose version`, `hello-world` e espaço do filesystem do daemon. Testar 3100/3101/443 a partir de PC na mesma Wi-Fi com `lan_probe.py`, inclusive depois de reboot e sem internet. Medir TCG versus KVM quando disponível. Não alegar compatibilidade geral a partir de emulador.
 3. **Pacote instalável (parcial no Linux guest):** o pipeline prepara `cut-editor-deploy.tar.gz` e `cut-editor-installer.pyz`, vinculados por hash ao manifesto assinado; o instalador cria configuração e Compose novos, puxa imagens pré-compiladas, testa saúde e oferece boot OpenRC após o daemon. Falta publicar release estável/chave confiável, construir e empacotar a VM/QEMU Android, encaminhar portas, testar boot e recuperar falhas reais. Preservar volumes, tokens e CA Caddy. Evitar `git pull` e compilação inicial no telefone.
 4. **Atualização segura:** passar pelo gate CI na `main`, assinar manifesto, instalar apenas release aprovada. Implementar exclusão de novas edições durante manutenção, confirmar saves/uploads e testar backup/restauração/rollback em host descartável. Simular queda de energia, rede, espaço e imagem incompatível.
 5. **Homologação do editor:** importação, preview, edição em dois clientes LAN, exportação, HyperFrames, transcrição e fallback IA em Android real. Registrar RAM, tempo de boot, geração e render, tamanho de imagens, temperatura, consumo de bateria e comportamento após horas em segundo plano. Só então marcar F13 concluída e habilitar atualização automática.

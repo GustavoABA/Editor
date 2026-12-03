@@ -22,6 +22,7 @@ FILES = tuple(sorted((
     "deploy/mobile/status_export.py",
     "deploy/mobile/deployment_bundle.py",
     "deploy/mobile/install.py",
+    "deploy/mobile/lan_probe.py",
     "deploy/mobile/installer_zipapp.py",
     "deploy/mobile/README.md",
     "deploy/mobile/cut-editor.service",

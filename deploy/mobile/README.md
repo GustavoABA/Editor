@@ -90,9 +90,13 @@ python3 cut-editor-installer.pyz \
   --target /opt/cut-editor --lan-host 192.168.1.20 --lite --enable-boot
 ```
 
-Substitua o IPv4 pelo endereço Wi-Fi **do telefone** se ele encaminha as portas da VM; o IP interno do guest não serve para os outros clientes. O instalador exige no mínimo 2 GiB de RAM e 4 GiB livres para Lite; para Full, 6 GiB de RAM e 8 GiB livres. Esses são limites mínimos operacionais, não medições de desempenho. `--enable-boot` requer Alpine/OpenRC e `/opt/cut-editor`; registra o stack para iniciar depois do daemon Docker **quando a VM já estiver ligada**. O arranque da VM pelo Android, o encaminhamento das portas 3100/443 e a política de bateria ainda precisam ser configurados e ensaiados no aparelho.
+Substitua o IPv4 pelo endereço Wi-Fi **do telefone** se ele encaminha as portas da VM; o IP interno do guest não serve para os outros clientes. O instalador exige no mínimo 2 GiB de RAM e 4 GiB livres para Lite; para Full, 6 GiB de RAM e 8 GiB livres. Esses são limites mínimos operacionais, não medições de desempenho. `--enable-boot` requer Alpine/OpenRC e `/opt/cut-editor`; registra o stack para iniciar depois do daemon Docker **quando a VM já estiver ligada**. O arranque da VM pelo Android, o encaminhamento das portas 3100/3101/443 e a política de bateria ainda precisam ser configurados e ensaiados no aparelho.
 
 O instalador só aceita diretório novo ou uma tentativa anterior da **mesma** release. Uma falha deixa `.cut-editor/install-pending.json` e os volumes para diagnóstico/reexecução; não executa `down -v`. Use o mesmo comando após corrigir a causa. Instalações ativas devem usar `updater.py`, nunca o instalador inicial. Nenhuma release estável/chave pública oficial foi publicada até esta documentação; o comando acima descreve o fluxo quando esses artefatos existirem.
+
+### Verificação a partir de outro aparelho na LAN
+
+Depois da instalação e do encaminhamento de portas da VM, copie **somente** `deploy/mobile/lan_probe.py` e o certificado `root.crt` da CA Caddy para um PC na mesma Wi-Fi. No guest, o certificado pode ser extraído com `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./root.crt`. No PC, execute `python3 lan_probe.py --host 192.168.1.20 --ca root.crt`. O probe verifica o Editor em HTTP/HTTPS com validação real do certificado e a saúde do MCP na porta 3101. Um teste dentro da VM não substitui este teste externo. Guarde a CA em local confiável; não use opção que desabilite TLS.
 
 ## Atualizador experimental (F13-E/F, ativação manual)
 
