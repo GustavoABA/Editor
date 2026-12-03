@@ -42,7 +42,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: f13-candidate-${{ github.ref }}
+  group: f13-candidate-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
