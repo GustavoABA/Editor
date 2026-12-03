@@ -1,6 +1,6 @@
-# Cut Editor — F13, primeira etapa experimental
+# Cut Editor — F13, distribuição experimental
 
-**Status:** implementação inicial na branch teste/implementacao. Não é uma release estável, nem um instalador final para Android. O monitor é somente leitura; updater.py oferece staging e ativação manual experimental de release assinada. Instalação automática desabilitada. Nenhum acesso Docker foi concedido ao Editor web/MCP.
+**Status:** código de deployment também na `main`, com instalador assinado para Linux/VM e smoke nativo ARM64 Lite aprovado. Ainda não é uma release estável nem um instalador Android; faltam VM/partida no telefone e homologação em aparelho real. O monitor é somente leitura; `updater.py` oferece staging e ativação manual experimental de release assinada. Instalação automática desabilitada. O Editor web/MCP não recebe o socket Docker.
 
 Pesquisa de projetos Android/QEMU, decisão técnica e critérios de homologação: [roteiro F13 Docker Mobile](../../docs/f13-docker-mobile-research-roadmap.md).
 
@@ -14,7 +14,7 @@ Pesquisa de projetos Android/QEMU, decisão técnica e critérios de homologaç�
 
 ## Desenvolvimento em host compatível
 
-Execute da raiz do checkout da branch de teste:
+Execute da raiz do checkout de desenvolvimento:
 
 ```sh
 python3 deploy/mobile/host.py check
@@ -40,6 +40,8 @@ O override inicia serviços essenciais sem local-ai/parakeet; o web deixa de dep
 
 O script imprime os endereços LAN HTTP e HTTPS. Configure firewall privado, confiança na CA local e atualize OPENCUT_LAN_HOST/NEXT_PUBLIC_SITE_URL manualmente se o IP mudar. DHCP automático e mDNS são próximos passos. O ngrok continua opt-in.
 
+O `Caddyfile` define `default_sni` para o endereço LAN: clientes TLS que acessam diretamente um IPv4 podem omitir SNI, e o proxy precisa selecionar o certificado local correto. Depois de trocar o IP, recrie/recarregue o Caddy junto com a configuração. O certificado deve ser validado no cliente com a CA local.
+
 ## Inicialização no boot (exemplo systemd)
 
 Ajuste os caminhos dos arquivos de unidade para o checkout real e preserve o usuário/projeto Docker. A unidade principal opera Docker (acesso privilegiado); o monitor usa DynamicUser e não tem acesso a Docker. Selecione start --lite no ExecStart somente se desejar perfil Lite e se as imagens já estiverem instaladas. Teste primeiro a execução manual; não habilite unidades em hosts sem systemd. Os arquivos são exemplos, não ativam serviços por conta própria.
@@ -62,7 +64,7 @@ python3 deploy/mobile/release_monitor.py
 python3 -m unittest discover -s deploy/mobile -p 'test_*.py' -v
 ```
 
-O monitor consulta a release pública mais recente do repositório e procura cut-editor-stable.json. Valida estrutura, nomes de imagens por digest, serviços e plataformas; grava status atomicamente. Sem release pública, registra no-public-stable-release. Mesmo que encontre manifesto, o estado é unverified: assinatura/proveniência e gate de CI ainda não foram implementados. Não executa pull, build, up, rollback ou script remoto.
+O monitor consulta a release pública mais recente do repositório e procura `cut-editor-stable.json`. Valida estrutura, nomes de imagens por digest, serviços e plataformas; grava status atomicamente. Sem release pública, registra `no-public-stable-release`. A verificação de assinatura é feita pelo instalador/atualizador antes de executar uma release; o monitor, sozinho, não autentica uma release nem executa pull, build, up, rollback ou script remoto.
 
 ## CI / GHCR
 

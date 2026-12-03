@@ -1,3 +1,8 @@
+{
+	# Browsers connecting to a LAN IP may omit SNI; select that IP's local certificate.
+	default_sni {$OPENCUT_LAN_HOST:localhost}
+}
+
 https://{$OPENCUT_LAN_HOST:localhost} {
 	tls internal
 	handle_path /importer/* {

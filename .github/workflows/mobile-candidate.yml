@@ -84,8 +84,8 @@ jobs:
       BETTER_AUTH_SECRET: arm64-smoke-secret-only-at-least-32-characters
       UPSTASH_REDIS_REST_TOKEN: arm64-smoke-redis-token
       OPENCUT_LAN_SYNC_TOKEN: arm64-smoke-lan-token-over-16-characters
-      NEXT_PUBLIC_SITE_URL: https://editor.lan
-      OPENCUT_LAN_HOST: editor.lan
+      NEXT_PUBLIC_SITE_URL: https://192.168.1.20
+      OPENCUT_LAN_HOST: 192.168.1.20
       FREESOUND_CLIENT_ID: placeholder
       FREESOUND_API_KEY: placeholder
     steps:
@@ -107,7 +107,7 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:3101/health
           docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
           for attempt in $(seq 1 40); do
-            if docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/editor-lan-root.crt && curl --fail --silent --show-error --noproxy '*' --cacert /tmp/editor-lan-root.crt --resolve editor.lan:443:127.0.0.1 https://editor.lan/api/health; then
+            if docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/editor-lan-root.crt && curl --fail --silent --show-error --noproxy '*' --cacert /tmp/editor-lan-root.crt --resolve 192.168.1.20:443:127.0.0.1 https://192.168.1.20/api/health; then
               exit 0
             fi
             sleep 3
