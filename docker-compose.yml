@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: unless-stopped
     environment:
       POSTGRES_USER: opencut
@@ -18,7 +18,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
@@ -30,7 +30,7 @@ services:
       start_period: 10s
 
   serverless-redis-http:
-    image: hiett/serverless-redis-http:latest
+    image: hiett/serverless-redis-http:latest@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
     restart: unless-stopped
     ports:
       - "127.0.0.1:8079:80"
@@ -124,7 +124,7 @@ services:
       start_period: 30s
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports:
       - "443:443"
@@ -207,7 +207,7 @@ services:
     profiles: ["importer"]
     # Pin the application version so a new upstream image cannot silently
     # change the editor's download workflow. Update intentionally after tests.
-    image: ghcr.io/justayden/ytdl-ui:2.5.0
+    image: ghcr.io/justayden/ytdl-ui:2.5.0@sha256:1a6778778343565b56936d0b825121179c2faa16f9d3aca70f21bc142b3e42b9
     restart: unless-stopped
     environment:
       - YTDLUI_HOST=0.0.0.0

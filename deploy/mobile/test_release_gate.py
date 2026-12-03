@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -23,6 +24,11 @@ class ReleaseGateTests(unittest.TestCase):
     def test_external_pins(self):
         config={"services":{s:{"image":s+"@sha256:"+"b"*64} for s in gate.EXTERNAL}}
         gate.verify_external_pins(config)
+        both=json.dumps({"manifests":[{"platform":{"os":"linux","architecture":arch}} for arch in ("amd64","arm64")]})
+        gate.verify_external_platforms(config,inspect=lambda image: both)
+        amd64=json.dumps({"manifests":[{"platform":{"os":"linux","architecture":"amd64"}}]})
+        with self.assertRaisesRegex(ValueError,"lacks AMD64/ARM64"):
+            gate.verify_external_platforms(config,inspect=lambda image: amd64)
         config["services"]["db"]["image"]="postgres:17"
         with self.assertRaises(ValueError): gate.verify_external_pins(config)
 

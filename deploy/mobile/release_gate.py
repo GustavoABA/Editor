@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
 import release_monitor as monitor
 
@@ -41,6 +42,23 @@ def verify_external_pins(config):
         if not re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}",image):
             raise ValueError("Third-party image needs approved digest: "+name)
 
+def verify_external_platforms(config, inspect=None):
+    """Check registry manifests, not just the presence of a digest string."""
+    verify_external_pins(config)
+    if inspect is None:
+        def inspect(image):
+            return subprocess.run(["docker", "buildx", "imagetools", "inspect", image, "--raw"],
+                                  check=True, capture_output=True, text=True).stdout
+    required = {"linux/amd64", "linux/arm64"}
+    for name in sorted(EXTERNAL):
+        image = config["services"][name]["image"]
+        manifest = json.loads(inspect(image))
+        platforms = {p.get("os", "") + "/" + p.get("architecture", "")
+                     for entry in manifest.get("manifests", [])
+                     for p in [entry.get("platform", {})]}
+        if not required.issubset(platforms):
+            raise ValueError("Third-party image lacks AMD64/ARM64 index: " + name)
+
 def make_manifest(candidate,sha,root,sequence,schema,approved):
     if approved is not True:
         raise ValueError("Native runtime and rollback compatibility require approval.")
@@ -65,7 +83,7 @@ def main():
     candidate=json.loads(a.candidate.read_text())
     validate_candidate(candidate,a.sha,root)
     validate_ci(json.loads(a.ci.read_text()),a.sha)
-    verify_external_pins(json.loads(a.compose.read_text()))
+    verify_external_platforms(json.loads(a.compose.read_text()))
     if a.action=="prepare":
         data=make_manifest(candidate,a.sha,root,a.sequence,a.data_schema or "",a.approved)
         with a.output.open("x") as out:

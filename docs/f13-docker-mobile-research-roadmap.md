@@ -1,0 +1,53 @@
+# F13 — pesquisa e roteiro para servidor Docker em celular
+
+Pesquisa feita em 03/12/2026. Estado do código: `deploy/mobile/host.py` já prepara um host **Linux com Docker Engine e Compose**; `compose.lite.yml` separa motores pesados; os workflows geram candidatos multiarch; monitor, backup e atualização assinada são experimentais. Ainda não existe runtime Android integrado, instalador de celular nem release estável homologada. O Compose usa volumes persistentes e publica a interface em 3100/443. O web não recebe o socket Docker.
+
+## O que os projetos semelhantes demonstram
+
+| Referência | Solução observada | Decisão para o Cut Editor |
+| --- | --- | --- |
+| [termux-qemu-docker](https://github.com/luisdavim/termux-qemu-docker) | VM Alpine ARM64 no QEMU via Termux, daemon real, encaminhamento de portas e compartilhamento por Virtio-9p | Fazer protótipo **dentro da VM Linux**, executar Compose no guest e encaminhar 3100/443 ao IP Wi-Fi do telefone. Auditar persistência e permissões antes de adotar o gerenciador como dependência. |
+| [android-docker-qemu](https://github.com/sulthonzh/android-docker-qemu) | VM Debian no QEMU em Android sem root, Docker/Compose no guest e boot automatizado | Usar como segunda referência para boot e recuperação; validar em aparelho próprio, sem presumir desempenho. |
+| [docker-mobile](https://github.com/farzanshibu/docker-mobile) | APK com VM Alpine embutida e QEMU/KVM, Compose e portas; demonstra `hello-world`/nginx em emulador ARM64 | Referência para embalagem futura. Não copiar daemon TCP `0.0.0.0:2375`: acesso ao Docker equivale a controle do host. Preferir comandos dentro da VM ou canal local protegido. |
+| [Termux:Boot](https://github.com/termux/termux-boot) | Inicia scripts após o boot Android | Testar como mecanismo de partida do protótipo; medir restrições de bateria e reinício do processo em dispositivo real. |
+| [Termux PRoot](https://github.com/termux/proot-distro) e [falha cgroups no Stack Overflow](https://stackoverflow.com/questions/61947192/dockerd-error-on-android-failed-to-start-daemon-devices-cgroup-isnt-mounted) | PRoot fornece userland; um relato de `dockerd` no Android falha por cgroups | PRoot sozinho não é critério de suporte ao Engine. Uma instalação Android com kernel/root modificados é rota separada e específica por aparelho. |
+| [Docker multi-platform](https://docs.docker.com/build/building/multi-platform/) | Índices OCI permitem variantes AMD64/ARM64; emulação não substitui execução nativa para medir desempenho | Publicar imagens próprias multiarch fora do telefone e testar as variantes no CI e em aparelho ARM64. |
+
+## Arquitetura escolhida para o primeiro protótipo
+
+```text
+Android ARM64 + Termux:Boot
+  -> QEMU ARM64 (KVM se existir; TCG caso contrário)
+    -> Linux guest + Docker Engine + Compose + volumes no disco persistente da VM
+      -> Cut Editor Lite: web, banco, Redis, proxy Redis, Caddy, MCP HTTP
+  -> encaminhamento explícito de 3100/443 no Android/Wi-Fi
+  -> navegador de outro dispositivo na mesma LAN
+```
+
+O `host.py` deve rodar **no guest**, no mesmo filesystem visível ao daemon, com `--lan-host` apontando para o IPv4 Wi-Fi do Android quando necessário. O autodetector de rota do guest pode retornar IP privado da VM, que não é o endereço do telefone. Publicar 3100/443 no telefone exige teste a partir de outro dispositivo; `curl localhost` dentro da VM não prova LAN. HTTPS exige certificado/CA confiável nos clientes. Não abrir a API Docker na LAN.
+
+O perfil Lite atual inicia sem o modelo local e sem transcrição; ele serve para medir bootstrap e edição básica, mas **não comprova o fallback HyperFrames ou a análise de áudio**. Essas funções exigem teste posterior com os motores ativos e medições de RAM, tempo, temperatura e armazenamento. O fallback CPU no perfil completo pode ser inviável em celulares com pouca memória; a interface deve informar a indisponibilidade de forma explícita.
+
+## Roadmap com critérios de saída
+
+1. **Base reproduzível (em andamento):** fixar imagens externas por digest de índice OCI que inclua AMD64 e ARM64; CI deve validar Compose Full/Lite e build das imagens próprias. Evidência deste lote: cinco índices consultados com `docker buildx imagetools inspect` em 03/12/2026. Falta executar smoke das imagens fixadas e release candidata completa.
+2. **Protótipo Android ARM64:** registrar modelo/Android/RAM/armazenamento, iniciar VM Linux e comprovar `docker info`, `docker compose version`, `hello-world` e espaço do filesystem do daemon. Testar 3100/443 a partir de PC na mesma Wi-Fi, inclusive depois de reboot e sem internet. Medir TCG versus KVM quando disponível. Não alegar compatibilidade geral a partir de emulador.
+3. **Pacote instalável:** preparar disco guest e imagens OCI pré-compiladas, configuração idempotente, inicialização no boot, logs e recuperação. Preservar volumes, tokens e CA Caddy. Lançar primeiro pacote de teste; verificar licenças e integridade dos componentes QEMU/guest. Evitar `git pull` e compilação inicial no telefone.
+4. **Atualização segura:** passar pelo gate CI na `main`, assinar manifesto, instalar apenas release aprovada. Implementar exclusão de novas edições durante manutenção, confirmar saves/uploads e testar backup/restauração/rollback em host descartável. Simular queda de energia, rede, espaço e imagem incompatível.
+5. **Homologação do editor:** importação, preview, edição em dois clientes LAN, exportação, HyperFrames, transcrição e fallback IA em Android real. Registrar RAM, tempo de boot, geração e render, tamanho de imagens, temperatura, consumo de bateria e comportamento após horas em segundo plano. Só então marcar F13 concluída e habilitar atualização automática.
+
+## Imagens externas verificadas nesta pesquisa
+
+Os digests abaixo são **índices multiarch**, não digests de uma variante isolada. Foram consultados no registry em 03/12/2026, e o Compose os fixa para impedir mudança silenciosa do conteúdo do deployment.
+
+| Serviço | Referência | Digest do índice |
+| --- | --- | --- |
+| db | `postgres:17` | `sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9` |
+| redis | `redis:7-alpine` | `sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` |
+| serverless-redis-http | `hiett/serverless-redis-http:latest` | `sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150` |
+| caddy | `caddy:2-alpine` | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` |
+| importer opcional | `ghcr.io/justayden/ytdl-ui:2.5.0` | `sha256:1a6778778343565b56936d0b825121179c2faa16f9d3aca70f21bc142b3e42b9` |
+
+Fixar o digest torna o deploy reproduzível, mas não prova saúde funcional. Antes de trocar qualquer imagem em uma instalação existente, testar com cópia dos dados e guardar backup. O importador é opcional e deve ter smoke próprio antes de ser incluído no pacote do telefone.
+
+**Validação local em 03/12/2026:** 26 testes Python do F13 passaram (um skip), os perfis Compose Full/Lite validaram e o gate consultou os cinco índices no registry com AMD64/ARM64. O smoke de execução não foi concluído: `docker pull` do PostgreSQL falhou ao registrar camada por falta de espaço (`no space left on device`; filesystem com 454 MiB livres). Nenhuma imagem ou volume existente foi removido para liberar espaço. Repetir o smoke em host descartável com capacidade suficiente.

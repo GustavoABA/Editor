@@ -57,6 +57,8 @@
 
 ## F13 — Servidor Docker Mobile autônomo e atualização automática (prioridade histórica)
 
+**Pesquisa e progresso de 03/12/2026:** [roteiro técnico F13](docs/f13-docker-mobile-research-roadmap.md) compara VM ARM64 via QEMU/Termux, APK com VM embutida e limites de PRoot/cgroups. A primeira rota de protótipo é VM Linux ARM64 com Docker Engine no guest e portas 3100/443 encaminhadas para a LAN do Android. As cinco imagens externas do Compose foram fixadas por digests reais de índices OCI AMD64/ARM64; o gate de release verifica essas plataformas no registry. Testes unitários e validação de Compose/manifestos passaram localmente. **Ainda faltam** teste de runtime das imagens em ambas arquiteturas, imagem própria candidata, instalação/boot em celular real, medição de desempenho e release estável. F13 continua em implementação, sem atualização automática habilitada.
+
 **Decisão do proprietário — 27/11/2026:** F13 passa a ser a próxima feature prioritária, imediatamente após corrigir e homologar os bloqueios atuais do PR #4. Antecede novas funcionalidades e a retomada da ordem histórica F01–F12. Não é necessário concluir todo o backlog para iniciar F13; apenas estabilizar o build, os serviços essenciais e os fluxos em correção. Sounds permanece adiado. **Estado: EM IMPLEMENTAÇÃO na teste/implementacao (F13-A/B/C/D/E/F/G/H), não homologado.**
 
 ### Progresso da primeira implementação (27/11/2026)
