@@ -20,7 +20,7 @@ if [[ -e "$out_dir/rootfs.img" || -e "$out_dir/rootfs.img.gz" ]]; then
   exit 2
 fi
 
-docker run --rm --platform linux/arm64 \
+docker run --rm -i --platform linux/arm64 \
   -e ROOTFS_GIB="$guest_gib" -v "$out_dir:/out" alpine:3.23 sh -se <<'GUEST'
 apk add --no-cache e2fsprogs coreutils
 root=/rootfs
