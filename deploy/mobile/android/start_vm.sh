@@ -68,24 +68,43 @@ if ! [[ "$vm_ram" =~ ^[0-9]+$ && "$vm_cpus" =~ ^[0-9]+$ ]] ||
   echo 'CUT_EDITOR_VM_RAM_MB must be 2048..65536; CUT_EDITOR_VM_CPUS must be 1..16.' >&2
   exit 2
 fi
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-  accel=(-accel kvm -cpu host)
-else
-  accel=(-accel tcg,thread=multi -cpu cortex-a57)
+mode="${CUT_EDITOR_VM_ACCEL:-auto}"
+if [[ "$mode" != auto && "$mode" != kvm && "$mode" != tcg ]]; then
+  echo 'CUT_EDITOR_VM_ACCEL must be auto, kvm or tcg.' >&2
+  exit 2
 fi
-
-qemu-system-aarch64 \
-  -name cut-editor-guest -machine virt "${accel[@]}" \
-  -smp "$vm_cpus" -m "$vm_ram" \
-  -kernel "$assets/vmlinuz-virt" -initrd "$assets/initramfs-virt" \
-  -append 'console=ttyAMA0 root=/dev/vda rw modules=ext4 quiet' \
-  -drive "if=none,id=hd0,format=raw,file=$assets/rootfs.img" \
-  -device virtio-blk-pci,drive=hd0,romfile= \
-  -netdev 'user,id=n0,hostfwd=tcp:0.0.0.0:3100-:3100,hostfwd=tcp:0.0.0.0:3101-:3101,hostfwd=tcp:0.0.0.0:8443-:8443' \
-  -device virtio-net-pci,netdev=n0,romfile= \
-  -display none -serial "file:$serial" \
-  -monitor "unix:$assets/monitor.sock,server=on,wait=off" \
-  -pidfile "$pidfile" -daemonize
+if [[ "$mode" == auto ]]; then
+  if [[ -r /dev/kvm && -w /dev/kvm ]]; then mode=kvm; else mode=tcg; fi
+fi
+launch() {
+  local selected="$1"
+  local cpu_args
+  if [[ "$selected" == kvm ]]; then
+    cpu_args=(-accel kvm -cpu host)
+  else
+    cpu_args=(-accel tcg,thread=multi -cpu cortex-a57)
+  fi
+  qemu-system-aarch64 \
+    -name cut-editor-guest -machine virt "${cpu_args[@]}" \
+    -smp "$vm_cpus" -m "$vm_ram" \
+    -kernel "$assets/vmlinuz-virt" -initrd "$assets/initramfs-virt" \
+    -append 'console=ttyAMA0 root=/dev/vda rw modules=ext4 quiet' \
+    -drive "if=none,id=hd0,format=raw,file=$assets/rootfs.img" \
+    -device virtio-blk-pci,drive=hd0,romfile= \
+    -netdev 'user,id=n0,hostfwd=tcp:0.0.0.0:3100-:3100,hostfwd=tcp:0.0.0.0:3101-:3101,hostfwd=tcp:0.0.0.0:8443-:8443' \
+    -device virtio-net-pci,netdev=n0,romfile= \
+    -display none -serial "file:$serial" \
+    -monitor "unix:$assets/monitor.sock,server=on,wait=off" \
+    -pidfile "$pidfile" -daemonize
+}
+if ! launch "$mode"; then
+  if [[ "${CUT_EDITOR_VM_ACCEL:-auto}" != auto || "$mode" != kvm ]]; then
+    exit 1
+  fi
+  echo 'KVM falhou no início; repetindo uma vez com TCG.' >&2
+  rm -f "$pidfile" "$assets/monitor.sock"
+  launch tcg
+fi
 if ! running; then
   echo "QEMU saiu antes do boot; consulte $serial" >&2
   exit 1
