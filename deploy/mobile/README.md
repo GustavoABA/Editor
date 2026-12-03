@@ -70,6 +70,8 @@ O workflow F13 Docker multiarch candidates valida testes Python e Compose, e con
 
 O mesmo workflow agora executa um smoke **nativo ARM64** do perfil Lite em `ubuntu-24.04-arm`: compila web/MCP para o runner ARM, puxa dependências pelos digests fixados, inicia os serviços e testa saúde HTTP/HTTPS. Esse teste demonstra compatibilidade de runtime Linux ARM64 do perfil Lite quando aprovado; não mede consumo ou boot de um Android real. O perfil completo e os motores locais ainda requerem smoke ARM64 próprio.
 
+Após a publicação de um candidato completo, o workflow manual **F13 Signed install smoke** recebe o ID da execução candidata. Em runners descartáveis AMD64 e ARM64, ele confirma a origem do candidato, monta pacote e instalador do checkout, assina um manifesto **temporário apenas para CI**, executa a primeira instalação Lite com imagens reais por digest e verifica HTTP/HTTPS e `active.json`. A chave temporária é descartada; esse ensaio não publica release estável nem aprova rollback de produção.
+
 ## Primeira instalação sem Git ou build no host
 
 Quando houver uma **release estável assinada**, o workflow anexa `cut-editor-stable.json`, `cut-editor-stable.sig`, `cut-editor-deploy.tar.gz` e `cut-editor-installer.pyz`. O manifesto assinado contém os hashes SHA-256 dos dois últimos. Obtenha a chave pública de release por canal confiável; não a aceite da própria release que será verificada. Baixe os quatro artefatos da **mesma** release. No Linux guest ou host com Docker Engine/Compose, verifique antes de executar o instalador:

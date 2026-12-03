@@ -1,0 +1,103 @@
+name: F13 Signed install smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful F13 candidate run from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify candidate provenance and deployment hashes
+        run: |
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > /tmp/f13-run.json
+          python3 - <<'PY'
+          import json, os
+          run=json.load(open('/tmp/f13-run.json'))
+          assert run['name']=='F13 Docker multiarch candidates'
+          assert run['head_branch']=='main' and run['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert run['event'] in ('push','workflow_dispatch') and run['conclusion']=='success'
+          PY
+          gh run download "$CANDIDATE_RUN" --name f13-candidate-manifest --dir candidate
+          PYTHONPATH=deploy/mobile python3 - <<'PY'
+          import json, pathlib
+          import release_gate
+          run=json.load(open('/tmp/f13-run.json'))
+          release_gate.validate_candidate(json.load(open('candidate/candidate.json')),run['head_sha'],pathlib.Path.cwd())
+          PY
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create disposable signed release assets
+        run: |
+          umask 077
+          python3 deploy/mobile/deployment_bundle.py --output cut-editor-deploy.tar.gz
+          python3 deploy/mobile/installer_zipapp.py --output cut-editor-installer.pyz
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/f13-smoke-private.pem
+          openssl pkey -in /tmp/f13-smoke-private.pem -pubout -out /tmp/f13-smoke-public.pem
+          PYTHONPATH=deploy/mobile python3 - <<'PY'
+          import json, pathlib
+          import release_gate
+          root=pathlib.Path.cwd()
+          candidate=json.load(open('candidate/candidate.json'))
+          manifest=release_gate.make_manifest(candidate,candidate['commit'],root,1,'ci-smoke',True,
+              root/'cut-editor-deploy.tar.gz',root/'cut-editor-installer.pyz')
+          pathlib.Path('cut-editor-stable.json').write_text(json.dumps(manifest))
+          PY
+          openssl dgst -sha256 -sign /tmp/f13-smoke-private.pem -out cut-editor-stable.sig cut-editor-stable.json
+      - name: Install candidate through the signed installer
+        run: |
+          python3 cut-editor-installer.pyz --manifest cut-editor-stable.json --signature cut-editor-stable.sig \
+            --bundle cut-editor-deploy.tar.gz --trusted-key /tmp/f13-smoke-public.pem \
+            --target "$RUNNER_TEMP/cut-editor" --lan-host 192.168.1.20 --lite
+          curl --fail --silent --show-error http://127.0.0.1:3100/api/health
+          python3 - <<'PY'
+          import json, os, pathlib
+          state=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'cut-editor/.cut-editor/active.json').read_text())
+          candidate=json.load(open('candidate/candidate.json'))
+          assert state['commit']==candidate['commit'] and state['lite'] is True
+          PY
+      - name: Verify trusted HTTPS from host
+        run: |
+          docker compose --project-directory "$RUNNER_TEMP/cut-editor" --env-file "$RUNNER_TEMP/cut-editor/.env" \
+            -f "$RUNNER_TEMP/cut-editor/docker-compose.yml" -f "$RUNNER_TEMP/cut-editor/deploy/mobile/compose.lite.yml" \
+            -f "$RUNNER_TEMP/cut-editor/.cut-editor/active-compose.json" \
+            cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/f13-lan-root.crt
+          curl --fail --silent --show-error --noproxy '*' --cacert /tmp/f13-lan-root.crt \
+            --resolve 192.168.1.20:443:127.0.0.1 https://192.168.1.20/api/health
+      - if: failure()
+        run: |
+          if test -f "$RUNNER_TEMP/cut-editor/.env"; then
+            docker compose --project-directory "$RUNNER_TEMP/cut-editor" --env-file "$RUNNER_TEMP/cut-editor/.env" \
+              -f "$RUNNER_TEMP/cut-editor/docker-compose.yml" -f "$RUNNER_TEMP/cut-editor/deploy/mobile/compose.lite.yml" \
+              -f "$RUNNER_TEMP/cut-editor/.cut-editor/active-compose.json" logs --no-color --tail=100
+          fi
+      - if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/cut-editor/.env"; then
+            docker compose --project-directory "$RUNNER_TEMP/cut-editor" --env-file "$RUNNER_TEMP/cut-editor/.env" \
+              -f "$RUNNER_TEMP/cut-editor/docker-compose.yml" -f "$RUNNER_TEMP/cut-editor/deploy/mobile/compose.lite.yml" \
+              -f "$RUNNER_TEMP/cut-editor/.cut-editor/active-compose.json" down --volumes --remove-orphans
+          fi
