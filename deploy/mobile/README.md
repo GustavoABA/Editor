@@ -70,6 +70,30 @@ O workflow F13 Docker multiarch candidates valida testes Python e Compose, e con
 
 O mesmo workflow agora executa um smoke **nativo ARM64** do perfil Lite em `ubuntu-24.04-arm`: compila web/MCP para o runner ARM, puxa dependências pelos digests fixados, inicia os serviços e testa saúde HTTP/HTTPS. Esse teste demonstra compatibilidade de runtime Linux ARM64 do perfil Lite quando aprovado; não mede consumo ou boot de um Android real. O perfil completo e os motores locais ainda requerem smoke ARM64 próprio.
 
+## Primeira instalação sem Git ou build no host
+
+Quando houver uma **release estável assinada**, o workflow anexa `cut-editor-stable.json`, `cut-editor-stable.sig`, `cut-editor-deploy.tar.gz` e `cut-editor-installer.pyz`. O manifesto assinado contém os hashes SHA-256 dos dois últimos. Obtenha a chave pública de release por canal confiável; não a aceite da própria release que será verificada. Baixe os quatro artefatos da **mesma** release. No Linux guest ou host com Docker Engine/Compose, verifique antes de executar o instalador:
+
+```sh
+openssl dgst -sha256 -verify trusted-release.pem -signature cut-editor-stable.sig cut-editor-stable.json
+python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+manifest = json.loads(Path('cut-editor-stable.json').read_text())
+for name, field in [('cut-editor-deploy.tar.gz', 'bundleDigest'), ('cut-editor-installer.pyz', 'installerDigest')]:
+    assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == manifest[field], name
+print('Artefatos verificados')
+PY
+python3 cut-editor-installer.pyz \
+  --manifest cut-editor-stable.json --signature cut-editor-stable.sig \
+  --bundle cut-editor-deploy.tar.gz --trusted-key trusted-release.pem \
+  --target /opt/cut-editor --lan-host 192.168.1.20 --lite --enable-boot
+```
+
+Substitua o IPv4 pelo endereço Wi-Fi **do telefone** se ele encaminha as portas da VM; o IP interno do guest não serve para os outros clientes. O instalador exige no mínimo 2 GiB de RAM e 4 GiB livres para Lite; para Full, 6 GiB de RAM e 8 GiB livres. Esses são limites mínimos operacionais, não medições de desempenho. `--enable-boot` requer Alpine/OpenRC e `/opt/cut-editor`; registra o stack para iniciar depois do daemon Docker **quando a VM já estiver ligada**. O arranque da VM pelo Android, o encaminhamento das portas 3100/443 e a política de bateria ainda precisam ser configurados e ensaiados no aparelho.
+
+O instalador só aceita diretório novo ou uma tentativa anterior da **mesma** release. Uma falha deixa `.cut-editor/install-pending.json` e os volumes para diagnóstico/reexecução; não executa `down -v`. Use o mesmo comando após corrigir a causa. Instalações ativas devem usar `updater.py`, nunca o instalador inicial. Nenhuma release estável/chave pública oficial foi publicada até esta documentação; o comando acima descreve o fluxo quando esses artefatos existirem.
+
 ## Atualizador experimental (F13-E/F, ativação manual)
 
 O administrador precisa instalar em `.cut-editor/trusted-release.pem` a chave pública de assinatura obtida por canal confiável. Nunca usar a chave privada no host de distribuição. Ainda não existe uma release estável assinada publicada pelo workflow. A geração e promoção da release estável, o gate CI e a gestão de chaves são pendentes; não usar manifestos de candidatos.

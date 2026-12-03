@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 import release_monitor as monitor
+import deployment_bundle
+import installer_zipapp
 
 REQUIRED_CI = {"Bun CI", "Editor Next Fast Build", "Docker production smoke"}
 EXTERNAL = {"db","redis","serverless-redis-http","caddy","importer"}
@@ -59,13 +62,26 @@ def verify_external_platforms(config, inspect=None):
         if not required.issubset(platforms):
             raise ValueError("Third-party image lacks AMD64/ARM64 index: " + name)
 
-def make_manifest(candidate,sha,root,sequence,schema,approved):
+def make_manifest(candidate,sha,root,sequence,schema,approved,bundle,installer):
     if approved is not True:
         raise ValueError("Native runtime and rollback compatibility require approval.")
     if type(sequence) is not int or sequence<1 or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}",schema):
         raise ValueError("Invalid release sequence or schema.")
     clean=validate_candidate(candidate,sha,root)
-    return {**clean,"sequence":sequence,"dataSchema":schema,"rollbackSafe":True}
+    if not installer.is_file() or installer.stat().st_size > 1024 * 1024:
+        raise ValueError("Instalador ausente ou acima do limite.")
+    installer_zipapp.verify(root, installer)
+    if not bundle.is_file() or bundle.stat().st_size > deployment_bundle.MAX_BUNDLE_BYTES:
+        raise ValueError("Pacote de deployment ausente ou acima do limite.")
+    with tempfile.TemporaryDirectory() as directory:
+        extracted=Path(directory)/"validated"
+        deployment_bundle.extract(bundle,extracted,deployment_bundle.sha256(bundle),clean["files"])
+        for name in deployment_bundle.FILES:
+            if (extracted/name).read_bytes() != (root/name).read_bytes():
+                raise ValueError("Pacote de deployment diverge do código aprovado: " + name)
+    return {**clean,"sequence":sequence,"dataSchema":schema,"rollbackSafe":True,
+            "bundleDigest":deployment_bundle.sha256(bundle),
+            "installerDigest":deployment_bundle.sha256(installer)}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -77,6 +93,8 @@ def main():
     p.add_argument("--sequence",type=int)
     p.add_argument("--data-schema")
     p.add_argument("--approved",action="store_true")
+    p.add_argument("--bundle",type=Path)
+    p.add_argument("--installer",type=Path)
     p.add_argument("--output",type=Path,default=Path("cut-editor-stable.json"))
     a=p.parse_args()
     root=Path(__file__).resolve().parents[2]
@@ -85,7 +103,8 @@ def main():
     validate_ci(json.loads(a.ci.read_text()),a.sha)
     verify_external_platforms(json.loads(a.compose.read_text()))
     if a.action=="prepare":
-        data=make_manifest(candidate,a.sha,root,a.sequence,a.data_schema or "",a.approved)
+        if not a.bundle or not a.installer: p.error("prepare exige --bundle e --installer")
+        data=make_manifest(candidate,a.sha,root,a.sequence,a.data_schema or "",a.approved,a.bundle,a.installer)
         with a.output.open("x") as out:
             json.dump(data,out,indent=2,sort_keys=True)
             out.write("\n")

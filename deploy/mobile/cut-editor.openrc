@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+# Template installed by install.py into an Alpine Linux guest.
+description="Cut Editor Docker stack (offline boot)"
+
+depend() {
+    need docker
+    after networking
+}
+
+start() {
+    ebegin "Starting Cut Editor"
+    if [ -f "@CUT_EDITOR_ROOT@/.cut-editor/mobile-lite" ]; then
+        /usr/bin/python3 "@CUT_EDITOR_ROOT@/deploy/mobile/host.py" start --lite
+    else
+        /usr/bin/python3 "@CUT_EDITOR_ROOT@/deploy/mobile/host.py" start
+    fi
+    eend $?
+}

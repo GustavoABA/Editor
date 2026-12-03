@@ -5,6 +5,8 @@ import tempfile
 import unittest
 import release_gate as gate
 import release_monitor as monitor
+import deployment_bundle
+import installer_zipapp
 
 SHA="a"*40
 def evidence():
@@ -36,16 +38,27 @@ class ReleaseGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             hashes={}
-            for name in monitor.FILES:
+            for name in deployment_bundle.FILES:
                 p=root/name
                 p.parent.mkdir(parents=True,exist_ok=True)
                 p.write_text(name)
-                hashes[name]=hashlib.sha256(p.read_bytes()).hexdigest()
+                if name in monitor.FILES:
+                    hashes[name]=hashlib.sha256(p.read_bytes()).hexdigest()
+            bundle=root/deployment_bundle.NAME
+            deployment_bundle.create(root,bundle)
+            installer=root/installer_zipapp.NAME
+            installer_zipapp.create(root,installer)
             data={"schema":1,"channel":"candidate","commit":SHA,
                   "platforms":["linux/amd64","linux/arm64"],
                   "images":{s:"ghcr.io/gustavoaba/editor-"+s+"@sha256:"+"b"*64 for s in monitor.SERVICES},"files":hashes}
-            with self.assertRaises(ValueError): gate.make_manifest(data,SHA,root,2,"v1",False)
-            self.assertEqual(gate.make_manifest(data,SHA,root,2,"v1",True)["channel"],"stable")
+            with self.assertRaises(ValueError): gate.make_manifest(data,SHA,root,2,"v1",False,bundle,installer)
+            prepared=gate.make_manifest(data,SHA,root,2,"v1",True,bundle,installer)
+            self.assertEqual(prepared["channel"],"stable")
+            self.assertEqual(prepared["bundleDigest"],deployment_bundle.sha256(bundle))
+            self.assertEqual(prepared["installerDigest"],deployment_bundle.sha256(installer))
+            (root/"deploy/mobile/install.py").write_text("unexpected installer code")
+            with self.assertRaisesRegex(ValueError,"Instalador diverge"):
+                gate.make_manifest(data,SHA,root,2,"v1",True,bundle,installer)
             (root/"Caddyfile").write_text("different")
             with self.assertRaises(ValueError): gate.validate_candidate(data,SHA,root)
 

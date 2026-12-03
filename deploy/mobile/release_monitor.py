@@ -55,6 +55,10 @@ def validate_manifest(manifest):
     files = manifest.get("files")
     if not isinstance(files, dict) or set(files) != FILES or any(not re.fullmatch(HEX, str(v)) for v in files.values()):
         raise ValueError("Hashes de deployment incompletos.")
+    if "bundleDigest" in manifest and not re.fullmatch(HEX, str(manifest["bundleDigest"])):
+        raise ValueError("Hash do pacote de deployment inválido.")
+    if "installerDigest" in manifest and not re.fullmatch(HEX, str(manifest["installerDigest"])):
+        raise ValueError("Hash do instalador inválido.")
     return manifest
 
 def discover(fetch=read_json):

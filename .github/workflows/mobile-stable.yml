@@ -49,10 +49,16 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=100" --jq .workflow_runs > /tmp/ci.json
           docker compose --profile '*' config --format json > /tmp/compose.json
           python3 deploy/mobile/release_gate.py validate --candidate candidate/candidate.json --sha "$GITHUB_SHA" --ci /tmp/ci.json --compose /tmp/compose.json
+          cp candidate/candidate.json candidate.json
+          python3 deploy/mobile/deployment_bundle.py --output cut-editor-deploy.tar.gz
+          python3 deploy/mobile/installer_zipapp.py --output cut-editor-installer.pyz
       - uses: actions/upload-artifact@v4
         with:
           name: verified-candidate
-          path: candidate/candidate.json
+          path: |
+            candidate.json
+            cut-editor-deploy.tar.gz
+            cut-editor-installer.pyz
 
   native-smoke:
     needs: gate
@@ -143,7 +149,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=100" --jq .workflow_runs > /tmp/ci.json
           docker compose --profile '*' config --format json > /tmp/compose.json
           sequence=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" --jq .run_number)
-          python3 deploy/mobile/release_gate.py prepare --candidate candidate.json --sha "$GITHUB_SHA" --ci /tmp/ci.json --compose /tmp/compose.json --sequence "$sequence" --data-schema "$DATA_SCHEMA" --approved
+          python3 deploy/mobile/release_gate.py prepare --candidate candidate.json --sha "$GITHUB_SHA" --ci /tmp/ci.json --compose /tmp/compose.json --sequence "$sequence" --data-schema "$DATA_SCHEMA" --bundle cut-editor-deploy.tar.gz --installer cut-editor-installer.pyz --approved
           umask 077
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
@@ -151,6 +157,6 @@ jobs:
           openssl dgst -sha256 -sign "$key" -out cut-editor-stable.sig cut-editor-stable.json
           tag="cut-editor-stable-$sequence"
           # Create draft with both assets before making it visible to the monitor.
-          gh release create "$tag" cut-editor-stable.json cut-editor-stable.sig --draft --target "$GITHUB_SHA" --title "Cut Editor stable $sequence" --notes "Validated candidate at $GITHUB_SHA."
+          gh release create "$tag" cut-editor-stable.json cut-editor-stable.sig cut-editor-deploy.tar.gz cut-editor-installer.pyz --draft --target "$GITHUB_SHA" --title "Cut Editor stable $sequence" --notes "Validated candidate at $GITHUB_SHA."
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release edit "$tag" --draft=false --latest

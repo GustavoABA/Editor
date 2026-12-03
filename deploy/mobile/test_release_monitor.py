@@ -22,6 +22,14 @@ class MonitorTests(unittest.TestCase):
         data["channel"]="candidate"
         with self.assertRaises(ValueError): monitor.validate_manifest(data)
 
+    def test_invalid_bundle_digest_rejected(self):
+        data = manifest()
+        data["bundleDigest"] = "not-a-digest"
+        with self.assertRaises(ValueError): monitor.validate_manifest(data)
+        data = manifest()
+        data["installerDigest"] = "not-a-digest"
+        with self.assertRaises(ValueError): monitor.validate_manifest(data)
+
     def test_unpinned_image_and_wrong_registry_rejected(self):
         for image in ("ghcr.io/gustavoaba/editor-web:latest","ghcr.io/other/web@sha256:"+"a"*64):
             data=manifest()

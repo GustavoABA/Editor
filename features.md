@@ -61,6 +61,8 @@
 
 **Validação complementar na branch de teste:** [smoke nativo ARM64 Lite](https://github.com/GustavoABA/Editor/actions/runs/47021531208) aprovado no commit `136d8d3` (build web/MCP, PostgreSQL/Redis/proxy/Caddy pelos digests fixados, saúde HTTP e HTTPS). O perfil completo com motores locais e o boot no Android real continuam pendentes.
 
+**Pacote inicial do host em teste:** `deployment_bundle.py` produz bundle reproduzível de Compose/scripts; `installer_zipapp.py` produz instalador Python autocontido. O workflow de promoção anexa ambos e assina seus hashes no manifesto; `install.py` verifica assinatura e conteúdo, instala em diretório novo ou retoma uma tentativa pendente sem apagar dados, puxa imagens por digest e confere saúde. Um serviço OpenRC opcional inicia o stack depois que a VM sobe. A publicação do workflow estável, a chave pública oficial, o runtime Android/QEMU e a validação de instalação real ainda não ocorreram. Não marcar F13 concluída.
+
 **Decisão do proprietário — 27/11/2026:** F13 passa a ser a próxima feature prioritária, imediatamente após corrigir e homologar os bloqueios atuais do PR #4. Antecede novas funcionalidades e a retomada da ordem histórica F01–F12. Não é necessário concluir todo o backlog para iniciar F13; apenas estabilizar o build, os serviços essenciais e os fluxos em correção. Sounds permanece adiado. **Estado: EM IMPLEMENTAÇÃO na teste/implementacao (F13-A/B/C/D/E/F/G/H), não homologado.**
 
 ### Progresso da primeira implementação (27/11/2026)

@@ -60,7 +60,7 @@ def lock():
             raise RuntimeError("Outra operação do atualizador está em andamento.") from None
         yield
 
-def verify(manifest_path, signature_path, key_path=KEY):
+def verify_signature(manifest_path, signature_path, key_path=KEY):
     # Verify exact bytes before trusting any manifest fields. The public key is
     # installed locally by the administrator, never downloaded by this script.
     if not key_path.is_file():
@@ -79,6 +79,10 @@ def verify(manifest_path, signature_path, key_path=KEY):
         raise ValueError("Sequência de release ausente ou inválida.")
     if data.get("rollbackSafe") is not True or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", str(data.get("dataSchema",""))):
         raise ValueError("Release não declarada compatível para rollback de imagens.")
+    return data
+
+def verify(manifest_path, signature_path, key_path=KEY):
+    data = verify_signature(manifest_path, signature_path, key_path)
     for path, expected in data["files"].items():
         if digest(ROOT/path) != expected:
             raise ValueError("Topologia/configuração mudou: atualize o pacote Compose manualmente: " + path)
