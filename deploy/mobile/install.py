@@ -100,6 +100,9 @@ def configure_openrc_boot(target):
 def install(manifest, signature, bundle, key, target, lan_ip, lite, enable_boot=False):
     if not target.is_absolute() or target == Path("/") or target.is_symlink():
         raise ValueError("Informe um diretório absoluto de instalação que não seja symlink.")
+    if enable_boot and (target != Path("/opt/cut-editor") or os.geteuid() != 0 or
+                        not Path("/sbin/openrc-run").is_file() or not shutil.which("rc-update")):
+        raise RuntimeError("--enable-boot exige root, OpenRC e --target /opt/cut-editor.")
     manifest, signature, bundle, key = (path.resolve() for path in (manifest, signature, bundle, key))
     lan_ip = host.lan_host(lan_ip)
     data = updater.verify_signature(manifest, signature, key)

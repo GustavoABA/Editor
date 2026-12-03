@@ -80,5 +80,13 @@ class InstallTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "já ativa"):
                     install.install(manifest, signature, bundle, key, target, "192.168.1.20", True)
 
+    def test_boot_request_requires_supported_guest_before_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "cut-editor"
+            with self.assertRaisesRegex(RuntimeError, "--enable-boot"):
+                install.install(Path("missing.json"), Path("missing.sig"), Path("missing.tar.gz"),
+                                Path("missing.pem"), target, "192.168.1.20", True, enable_boot=True)
+            self.assertFalse(target.exists())
+
 if __name__ == "__main__":
     unittest.main()
