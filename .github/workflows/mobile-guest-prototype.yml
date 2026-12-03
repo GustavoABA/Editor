@@ -33,8 +33,8 @@ jobs:
             -smp 2 -m 2048 -kernel "$assets/vmlinuz-virt" -initrd "$assets/initramfs-virt" \
             -append 'console=ttyAMA0 root=/dev/vda rw modules=ext4 quiet' \
             -drive "if=none,id=hd0,format=raw,file=$assets/rootfs.img" \
-            -device virtio-blk-pci,drive=hd0 \
-            -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+            -device virtio-blk-pci,drive=hd0,romfile= \
+            -netdev user,id=n0 -device virtio-net-pci,netdev=n0,romfile= \
             -display none -monitor none -serial file:/tmp/f13-guest-console.log &
           vm_pid=$!
           trap 'kill "$vm_pid" 2>/dev/null || true; wait "$vm_pid" 2>/dev/null || true' EXIT
