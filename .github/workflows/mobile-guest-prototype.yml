@@ -29,23 +29,30 @@ jobs:
         run: |
           set -euo pipefail
           assets="$RUNNER_TEMP/vm-assets"
-          CUT_EDITOR_VM_RAM_MB=2048 bash deploy/mobile/android/start_vm.sh start "$assets"
           trap 'bash deploy/mobile/android/start_vm.sh stop "$assets"' EXIT
+          wait_for_docker() {
+            for attempt in $(seq 1 150); do
+              if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then return 0; fi
+              if ! bash deploy/mobile/android/start_vm.sh status "$assets" >/dev/null; then break; fi
+              sleep 2
+            done
+            sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' "$assets/serial.log" | tail -40
+            return 1
+          }
+          CUT_EDITOR_VM_RAM_MB=2048 bash deploy/mobile/android/start_vm.sh start "$assets"
           bash deploy/mobile/android/start_vm.sh status "$assets"
-          for attempt in $(seq 1 150); do
-            if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then
-              grep -q 'guest root password (shown once):' "$assets/serial.log"
-              echo 'ARM64 guest booted with Docker Engine and Compose.'
-              exit 0
-            fi
-            if ! bash deploy/mobile/android/start_vm.sh status "$assets" >/dev/null; then
-              sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' "$assets/serial.log" | tail -40
-              exit 1
-            fi
-            sleep 2
-          done
-          sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' "$assets/serial.log" | tail -40
-          exit 1
+          wait_for_docker
+          grep -q 'guest root password (shown once):' "$assets/serial.log"
+          bash deploy/mobile/android/start_vm.sh stop "$assets"
+          mv "$assets/serial.log" "$assets/serial-first-boot.log"
+          sleep 2
+          CUT_EDITOR_VM_RAM_MB=2048 bash deploy/mobile/android/start_vm.sh start "$assets"
+          wait_for_docker
+          if grep -q 'guest root password (shown once):' "$assets/serial.log"; then
+            echo 'First-boot password was regenerated after reboot' >&2
+            exit 1
+          fi
+          echo 'ARM64 guest booted twice with persistent Docker Engine and Compose.'
       - name: Verify candidate assets
         run: |
           cd "$RUNNER_TEMP/vm-assets"
