@@ -104,7 +104,7 @@ Depois da instalação e do encaminhamento de portas da VM, copie **somente** `d
 
 ## Atualizador experimental (F13-E/F, ativação manual)
 
-O administrador precisa instalar em `.cut-editor/trusted-release.pem` a chave pública de assinatura obtida por canal confiável. Nunca usar a chave privada no host de distribuição. Ainda não existe uma release estável assinada publicada pelo workflow. A geração e promoção da release estável, o gate CI e a gestão de chaves são pendentes; não usar manifestos de candidatos.
+O administrador precisa instalar em `.cut-editor/trusted-release.pem` a chave pública de assinatura obtida por canal confiável. Nunca usar a chave privada no host de distribuição. Ainda não existe uma release estável assinada publicada pelo workflow. O gate CI foi implementado, mas a homologação da promoção estável, dos backups/rollback e a gestão de chaves são pendentes; não usar manifestos de candidatos para produção.
 
 O formato exigido é o manifesto estável schema 1, com imagens por digest, hashes dos três arquivos Compose/Caddy/Lite, plataformas, SHA de origem, sequência inteira crescente, `dataSchema` e `rollbackSafe: true`. A assinatura é binária RSA/SHA-256 verificada por OpenSSL. O protótipo só aceita releases com a mesma topologia e schema; mudanças exigem migração manual. Não presumir compatibilidade sem teste.
 
