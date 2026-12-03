@@ -44,6 +44,41 @@ jobs:
           test -S "$assets/serial.sock"
           wait_for_docker
           grep -q 'guest root password (shown once):' "$assets/serial.log"
+          python3 - "$assets" <<'PY'
+          import pathlib, re, socket, sys, time
+          assets = pathlib.Path(sys.argv[1])
+          log = (assets / 'serial.log').read_text(errors='replace')
+          password = re.search(r'guest root password \(shown once\): ([0-9a-f]{32})', log)
+          assert password, 'first-boot password was not generated'
+          client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          client.connect(str(assets / 'serial.sock'))
+          client.settimeout(5)
+          received = bytearray()
+          def expect(marker, seconds):
+              deadline = time.monotonic() + seconds
+              while time.monotonic() < deadline:
+                  try:
+                      received.extend(client.recv(4096))
+                  except socket.timeout:
+                      continue
+                  if marker in received:
+                      received.clear()
+                      return
+              excerpt = bytes(received[-1200:]).decode(errors='replace').replace(password.group(1), '[redacted]')
+              raise AssertionError(f'guest console did not reach {marker!r}: {excerpt}')
+          client.sendall(b'\n')
+          expect(b'login:', 30)
+          client.sendall(b'root\n')
+          expect(b'Password:', 30)
+          client.sendall(password.group(1).encode() + b'\n')
+          expect(b'# ', 30)
+          client.sendall(b'stty -echo\n')
+          expect(b'# ', 30)
+          client.sendall(b'docker run --rm hello-world && echo CUT_EDITOR_CONTAINER_OK\n')
+          expect(b'CUT_EDITOR_CONTAINER_OK', 180)
+          client.close()
+          print('Docker ran a real ARM64 container inside the guest.')
+          PY
           bash deploy/mobile/android/start_vm.sh stop "$assets"
           mv "$assets/serial.log" "$assets/serial-first-boot.log"
           sleep 2
