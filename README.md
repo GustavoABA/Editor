@@ -4,6 +4,22 @@ Editor de vídeo independente, auto-hospedado, baseado no OpenCut Classic (MIT).
 
 Os créditos, licença e agradecimentos ao projeto original permanecem preservados.
 
+## Baixar e usar no Windows
+
+**[Baixar Cut Editor para Windows (ZIP)](https://github.com/GustavoABA/Editor/archive/refs/heads/main.zip)**
+
+1. Instale e abra o [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) com **WSL 2 e containers Linux**. Use uma versão compatível com o seu Windows e com Docker Compose 2.24.4 ou posterior.
+2. Extraia o ZIP em uma pasta e dê dois cliques em **`ABRIR-CUT-EDITOR.cmd`**. Não rode o arquivo de dentro do ZIP. A primeira instalação compila as imagens e pode demorar.
+3. O navegador abre em **[localhost:3100](http://localhost:3100)** quando o Editor estiver pronto. Para abrir novamente, use o atalho **Cut Editor** na área de trabalho.
+
+### Atualizações pela main
+
+Ao abrir o atalho e a cada 15 minutos, enquanto o usuário estiver conectado ao Windows e o Docker Desktop e o Editor estiverem rodando, o instalador verifica a `main` deste repositório. Se houver um commit novo, baixa aquele commit e compila antes de trocar os containers. Sessões recentes, renders pendentes e estado desconhecido adiam a troca. O teste de atividade cobre o que o servidor vê: salve o projeto antes de fechar e não deixe alterações sem sincronizar quando for atualizar.
+
+Os projetos e as configurações são mantidos nos volumes do Docker, no armazenamento do navegador e em `%LOCALAPPDATA%\CutEditor`. Se a compilação falhar, a versão atual continua. Se a nova versão não responder após subir, o instalador tenta voltar aos containers anteriores com os mesmos volumes. Mudanças nos volumes, na configuração do banco ou nos arquivos de migração exigem backup e revisão: o instalador não força a troca. Se o Windows bloquear a tarefa agendada, o atalho ainda verifica atualizações ao abrir. O log da checagem automática fica em `%LOCALAPPDATA%\CutEditor\update.log`.
+
+Este instalador atende uma **instalação nova, local**. Não migra um Editor Docker existente nem publica acesso pela rede. Se já usa o Editor em Docker, mantenha a instalação e os volumes atuais; veja o [guia Docker/LAN](docs/docker-lan-validation.md). O [fluxo Linux/Docker Mobile](deploy/mobile/README.md), com promoção assinada, é separado.
+
 ## Sponsors do projeto original
 
 Thanks to [Vercel](https://vercel.com?utm_source=github-opencut&utm_campaign=oss) and [fal.ai](https://fal.ai?utm_source=github-opencut&utm_campaign=oss) for their support of open-source software.

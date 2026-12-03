@@ -10,7 +10,23 @@
 >
 > **PR #4 foi mesclado na main em f00648b. Novo ciclo F30/F31 na teste/implementacao.** PR #2 é referência histórica. **PR #1 está encerrado e sua branch antiga `feature/lan-hybrid-sync` não deve receber novas mudanças.**
 
-## F30/F31 — Extensões Docker por projeto e Evolution API (PRIORIDADE P0, em implementação)
+## Prioridade atual do produto — editor web na LAN com edição automática (02/12/2026)
+
+**P0:** um editor de vídeo completo no navegador, servido por um computador na rede local. O fluxo principal é **importar o vídeo bruto → gerar uma primeira edição → revisar e ajustar a timeline → salvar o projeto editável no host → exportar**. A IA ajuda a editar o vídeo; não substitui os controles manuais nem altera o arquivo original. Instalação e atualização são infraestrutura de apoio; WhatsApp e Docker Mobile seguem no roadmap, mas não são pré-requisitos para esse fluxo. Esta prioridade prevalece sobre as ordens históricas abaixo.
+
+| Etapa | Estado atual | Próximo aceite |
+|---|---|---|
+| Edição web na LAN e continuidade (F10) | Base de preview local, upload assíncrono, checkpoints e projetos no host; fluxo completo ainda não homologado. | Abrir, editar, salvar e reabrir o mesmo projeto em PC e celular na LAN. |
+| Primeira edição: cortes e legendas (Auto Cut + F11) | **Na branch de testes**, em [`384195c`](https://github.com/GustavoABA/Editor/commit/384195c2e345c23a554177c61a2b43945f77a334): **IA & Automação → Montar primeira edição**. O preset propõe cortes de pausa e gera legendas editáveis em português **depois** dos cortes, sem precisar de conta de IA de chat. Build e 10 testes passaram; não promovido à `main`. | Testar um vídeo real em português pela LAN e confirmar sincronismo, revisão e exportação. |
+| Ajuste automático de áudio e zoom (F02 + timeline) | **Próxima entrega:** incluir nivelamento de áudio e zoom/deszoom no mesmo plano revisável. | Volume e enquadramento ajustáveis na timeline e consistentes no export; manter o original intacto. |
+| Visuais orientados pela fala (F04 / HyperFrames) | **Planejado no fluxo unificado.** Separar gerar a imagem/arte a partir da fala de compor, sincronizar e inserir essa arte pelo HyperFrames. Sobreposição de texto não conta como imagem gerada. | Vincular cada visual a um trecho da fala por timestamps; revisar, editar ou remover; validar preview e exportação 16:9 e 9:16. |
+| Instalação e atualização no Windows | [Instalador publicado na main](https://github.com/GustavoABA/Editor/commit/31bdea0fd336d726ce143470a9256b2d0732c56e), para uma instalação local nova. ZIP, configuração do Compose e testes do atualizador validados; instalação inteira em Windows com Docker Desktop ainda pendente. | Validar em Windows real. O instalador local não substitui a configuração de acesso pela LAN. |
+
+**Privacidade:** manter vídeo e transcrição na LAN por padrão. O uso de um provedor externo para análise ou geração de visuais deve ser opcional e explicitar o que sai da rede e possíveis custos.
+
+**Validação de ponta a ponta:** usar um vídeo real com fala em português, revisar os cortes e as legendas, fazer ajustes manuais, salvar no host, reabrir em outro dispositivo e conferir a exportação. Não declarar a edição automática completa só porque o build passou.
+
+## F30/F31 — Extensões Docker por projeto e Evolution API (em implementação; prioridade histórica)
 
 **Decisão do proprietário:** primeira extensão Evolution API, instalação global por clique; cada edição ativa/desativa seu módulo independentemente. Após instalação, aba WhatsApp aparece automaticamente. Conectar pelo número do próprio telefone, retornar código de pareamento real (pode ser alfanumérico), sem QR na UI. Ao confirmar conexão, exibir seleção do número remetente e switch por projeto. Receber apenas novas mídias daquele remetente (não texto), persistir no projeto e tornar editável na biblioteca sem exigir importação manual. Não inserir automaticamente na timeline sem solicitação. Desligar mantém arquivos e sessão global.
 
@@ -38,7 +54,7 @@
 - Backup offline do host inclui a sessão, banco, Redis e configuração da Evolution quando instalada. Testado com Docker simulado e arquivos tar verificados; restauração e reconexão em host real seguem pendentes.
 - Próxima prioridade: homologação real do pareamento por número e transferência, iOS/ARM64, ensaio real de restauração da Evolution e integração de supervisor no bootstrap final F13. Sem merge até aprovação do proprietário.
 
-## F13 — Servidor Docker Mobile autônomo e atualização automática (PRIORIDADE P0)
+## F13 — Servidor Docker Mobile autônomo e atualização automática (prioridade histórica)
 
 **Decisão do proprietário — 27/11/2026:** F13 passa a ser a próxima feature prioritária, imediatamente após corrigir e homologar os bloqueios atuais do PR #4. Antecede novas funcionalidades e a retomada da ordem histórica F01–F12. Não é necessário concluir todo o backlog para iniciar F13; apenas estabilizar o build, os serviços essenciais e os fluxos em correção. Sounds permanece adiado. **Estado: EM IMPLEMENTAÇÃO na teste/implementacao (F13-A/B/C/D/E/F/G/H), não homologado.**
 
@@ -227,7 +243,7 @@ Não executar `git pull` e build de produção diretamente no celular como mecan
 > **Estado:** roadmap de desenvolvimento + auditoria estática da branch `main` em **19/11/2026**. Marcação **[x]** significa código-base localizado, não teste funcional completo. `CONCLUÍDO` só vale quando todos os critérios da feature forem atendidos e testados. Documentar não implementa código.
 > **Decisão de arquitetura (19/11/2026):** F10 passa a especificar **edição híbrida LAN com resposta imediata no cliente, upload assíncrono de originais ao host e snapshots persistentes no servidor a cada 3 minutos**, além de Ctrl+S e continuidade PC/celular. **F10 permanece na fase 9**, sem mudança automática da ordem anterior.
 > **Sequência histórica aprovada em 13/11/2026:** F02 → F03 → F04 → F07 → F05 → F09 → F01 → F08. **Exceção posterior:** F10 já iniciou implementação experimental em `teste/implementacao`; esta branch é o local de validação, conclusão e atualização do status. Sounds (F06) continua adiado.
-> **A numeração Fxx identifica funcionalidades; NÃO indica prioridade.** A seção 10 é a referência obrigatória de fases e dependências. **F11 (Parakeet Redux) e F12 (atalhos rápidos) são novos itens de backlog, ainda sem fase fixada pelo proprietário**.
+> **A numeração Fxx identifica funcionalidades; NÃO indica prioridade.** A seção 10 preserva o histórico de fases e dependências; a prioridade vigente está no início deste arquivo. **F11 (Parakeet Redux) e F12 (atalhos rápidos) são novos itens de backlog, ainda sem fase fixada pelo proprietário**.
 >
 > **Criado em:** 2026-11-10
 >
@@ -237,7 +253,7 @@ Não executar `git pull` e build de produção diretamente no celular como mecan
 
 ## 0. Objetivo, princípios e escopo
 
-### Ordem obrigatória de entrega (13/11/2026)
+### Ordem histórica de entrega (13/11/2026)
 
 | Fase | ID | Entrega determinada pelo proprietário |
 |---|---|---|
@@ -1069,9 +1085,9 @@ Em falha: registrar etapa idempotente concluída -> escolher outro modelo compat
 
 ---
 
-## 10. Roadmap de implementação e dependências — ORDEM OBRIGATÓRIA
+## 10. Roadmap de implementação e dependências — histórico
 
-**Ordem atualizada em 27/11/2026: estabilização PR #4 > F13 (P0) > sequência histórica abaixo.** F01 não é fundação; Sounds está congelado. A F13 tem precedência sobre novas funcionalidades, sem exigir conclusão integral de F10.
+**Ordem histórica de 27/11/2026: estabilização PR #4 > F13 (P0) > fases abaixo.** A prioridade vigente é a edição automática via LAN, descrita no início deste arquivo. F01 não é fundação; Sounds está congelado. A F13 tem precedência sobre novas funcionalidades, sem exigir conclusão integral de F10.
 
 | Fase | ID | Entrega | Dependências obrigatórias |
 |---|---|---|---|
@@ -1092,7 +1108,7 @@ Em falha: registrar etapa idempotente concluída -> escolher outro modelo compat
 
 ### Lotes de trabalho sugeridos, na mesma ordem
 
-**Antes dos lotes históricos:** estabilizar PR #4 e executar F13-A a F13-I conforme seção prioritária no início deste arquivo.
+**Na ordem histórica:** estabilizar PR #4 e executar F13-A a F13-I. Esta lista preserva fases e dependências anteriores; não substitui a prioridade vigente.
 
 1. **F02:** medidor LUFS e true peak, operação global/por clipe, seleção manual, preview, ajustes reversíveis e export.
 2. **F03:** Settings IA, três presets NVIDIA (Nemotron 3 Nano Omni, Kimi K3 e Gemma 4 31B), chave NVIDIA compartilhada, gerador Node para copiar **E opção Personalizada com editor livre de código Node completo e EXECUÇÃO real isolada**, suporte a `axios`/`import`, output JSON/stream, armazenamento de scripts e integração como provedor no HyperFrames, Moonshot/Kimi K3.1 Pro por rota própria, outros provedores e fallback. Verificar disponibilidade de cada endpoint, sem prometer Kimi K3 descontinuado ou Kimi K3.1 Pro por NVIDIA.
@@ -1186,6 +1202,8 @@ Essas decisões **não impedem o planejamento**, mas precisam ser documentadas e
 ---
 
 ## 14. Histórico e status
+
+- **2026-12-02 (prioridade do produto):** edição automática no navegador pela LAN é o foco. Cortes e legendas editáveis apenas na branch de testes; áudio, zoom e visuais orientados pela fala são próximos passos. Esta revisão da `main` altera somente o roadmap.
 
 - **2026-11-23 (F10 — robustez de sincronização/Docker):** checksums SHA-256 calculados no cliente e validados por chunk/finalização no host, assinatura binária/MIME, cotas configuráveis, retenção de checkpoints, HTTP Range, retry explícito e ajustes responsivos. O build deixou de baixar Google Fonts e ganhou smoke CI da imagem/Compose/healthcheck para proteger a executabilidade Docker da `main`. Testes automatizados e build Bun 1.4.3 passaram; **ainda pendem autenticação individual, HLS, UX touch completa e teste LAN PC↔celular**, portanto sem promoção à `main` nesta etapa.
 - **2026-11-19 (F10-D — proxies remotos e proteção de originais):** implementação experimental **somente na `teste/implementacao`**: FFmpeg gera proxies de vídeo (MP4 H.264), áudio (M4A) e imagem (PNG) no host; importação de projeto em outro navegador passa a usar proxy para originais acima de 80 MB. Persistido `remoteProxy` + tamanho/MIME originais para **nunca enviar a prévia como original**, nem usá-la no render final. Ajustada permissão do volume Docker, incluídos testes de formatos e correção CI de compatibilidade wasm-opt. **PENDENTE:** validar execução FFmpeg real, proxies grandes/streaming, testes E2E, performance, mobile e validação dos jobs CI. Não declarar F10 concluída.
