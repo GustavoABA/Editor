@@ -38,6 +38,9 @@ jobs:
           assert run['head_branch']=='main' and run['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
           assert run['event'] in ('push','workflow_dispatch') and run['conclusion']=='success'
           PY
+          sha=$(python3 -c 'import json; print(json.load(open("/tmp/f13-run.json"))["head_sha"])')
+          git fetch --no-tags origin "$sha"
+          git checkout --detach "$sha"
           gh run download "$CANDIDATE_RUN" --name f13-candidate-manifest --dir candidate
           PYTHONPATH=deploy/mobile python3 - <<'PY'
           import json, pathlib
