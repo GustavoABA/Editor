@@ -28,7 +28,19 @@ class HostTests(unittest.TestCase):
             self.assertFalse(host.create_env("192.168.1.11", path))
             self.assertEqual(first, path.read_text())
             self.assertEqual(host.configured_host(path), "192.168.1.10")
+            self.assertEqual(host.configured_https_port(path), 443)
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_mobile_https_port_keeps_public_url_and_binding_consistent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".env"
+            self.assertTrue(host.create_env("192.168.1.20", path, 8443))
+            self.assertEqual(host.configured_https_port(path), 8443)
+            self.assertIn("CUT_EDITOR_HTTPS_PORT=8443\n", path.read_text())
+            self.assertIn("NEXT_PUBLIC_SITE_URL=https://192.168.1.20:8443\n", path.read_text())
+        for invalid in (0, 65536, 3100, 3101, "invalid", True):
+            with self.subTest(port=invalid), self.assertRaises(ValueError):
+                host.https_port(invalid)
 
     def test_lan_validation(self):
         self.assertEqual(host.lan_host("192.168.1.2"), "192.168.1.2")

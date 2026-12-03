@@ -34,15 +34,17 @@ class InstallTests(unittest.TestCase):
             key = root / "public.pem"
             key.write_text("trusted key fixture")
             target = root / "cut-editor"
-            install.prepare_directory(target, bundle, data, key, "192.168.1.20", True)
+            install.prepare_directory(target, bundle, data, key, "192.168.1.20", True, 8443)
             first_env = (target / ".env").read_bytes()
-            install.prepare_directory(target, bundle, data, key, "192.168.1.20", True)
+            install.prepare_directory(target, bundle, data, key, "192.168.1.20", True, 8443)
             self.assertEqual(first_env, (target / ".env").read_bytes())
             with self.assertRaises(RuntimeError):
-                install.prepare_directory(target, bundle, data, key, "192.168.1.21", True)
+                install.prepare_directory(target, bundle, data, key, "192.168.1.21", True, 8443)
+            with self.assertRaises(RuntimeError):
+                install.prepare_directory(target, bundle, data, key, "192.168.1.20", True, 443)
             (target / "Caddyfile").write_text("changed")
             with self.assertRaisesRegex(RuntimeError, "alterado"):
-                install.prepare_directory(target, bundle, data, key, "192.168.1.20", True)
+                install.prepare_directory(target, bundle, data, key, "192.168.1.20", True, 8443)
 
     def test_lite_install_uses_signed_images_without_build(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -70,15 +72,18 @@ class InstallTests(unittest.TestCase):
                  patch.object(install, "preflight", return_value="linux/arm64"), \
                  patch.object(install, "run", side_effect=fake_run), \
                  patch.object(install, "build_opener", return_value=opener):
-                install.install(manifest, signature, bundle, key, target, "192.168.1.20", True)
+                install.install(manifest, signature, bundle, key, target, "192.168.1.20", True,
+                                https_port=8443)
             self.assertTrue((target / ".cut-editor/active.json").is_file())
+            self.assertEqual(json.loads((target / ".cut-editor/active.json").read_text())["httpsPort"], 8443)
             self.assertFalse((target / ".cut-editor/install-pending.json").exists())
             self.assertEqual((target / ".env").stat().st_mode & 0o777, 0o600)
             self.assertTrue(any("--no-build" in command and "--pull" in command for command in commands))
             self.assertFalse(any("build" in command for command in commands))
             with patch.object(install.updater, "verify_signature", return_value=data):
                 with self.assertRaisesRegex(RuntimeError, "já ativa"):
-                    install.install(manifest, signature, bundle, key, target, "192.168.1.20", True)
+                    install.install(manifest, signature, bundle, key, target, "192.168.1.20", True,
+                                    https_port=8443)
 
     def test_boot_request_requires_supported_guest_before_install(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -74,13 +74,13 @@ jobs:
         run: |
           python3 cut-editor-installer.pyz --manifest cut-editor-stable.json --signature cut-editor-stable.sig \
             --bundle cut-editor-deploy.tar.gz --trusted-key /tmp/f13-smoke-public.pem \
-            --target "$RUNNER_TEMP/cut-editor" --lan-host 192.168.1.20 --lite
+            --target "$RUNNER_TEMP/cut-editor" --lan-host 192.168.1.20 --https-port 8443 --lite
           curl --fail --silent --show-error http://127.0.0.1:3100/api/health
           python3 - <<'PY'
           import json, os, pathlib
           state=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'cut-editor/.cut-editor/active.json').read_text())
           candidate=json.load(open('candidate/candidate.json'))
-          assert state['commit']==candidate['commit'] and state['lite'] is True
+          assert state['commit']==candidate['commit'] and state['lite'] is True and state['httpsPort']==8443
           PY
       - name: Verify trusted HTTPS from host
         run: |
@@ -89,7 +89,7 @@ jobs:
             -f "$RUNNER_TEMP/cut-editor/.cut-editor/active-compose.json" \
             cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/f13-lan-root.crt
           curl --fail --silent --show-error --noproxy '*' --cacert /tmp/f13-lan-root.crt \
-            --resolve 192.168.1.20:443:127.0.0.1 https://192.168.1.20/api/health
+            --resolve 192.168.1.20:8443:127.0.0.1 https://192.168.1.20:8443/api/health
       - if: failure()
         run: |
           if test -f "$RUNNER_TEMP/cut-editor/.env"; then

@@ -48,6 +48,18 @@ def lan_host(explicit=None):
     except (subprocess.CalledProcessError, ValueError, IndexError, KeyError):
         raise ValueError("Não foi possível determinar o IP LAN. Informe --lan-host.") from None
 
+def https_port(value):
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Informe uma porta HTTPS entre 1 e 65535.") from None
+    if isinstance(value, bool) or not 1 <= port <= 65535 or port in (3100, 3101):
+        raise ValueError("Informe uma porta HTTPS válida, diferente de 3100 e 3101.")
+    return port
+
+def https_url(host, port):
+    return "https://" + host + ("" if port == 443 else ":" + str(port))
+
 def preflight():
     if not shutil.which("docker"):
         raise RuntimeError("Docker CLI não encontrado. Instale Docker Engine e Compose no host compatível.")
@@ -66,19 +78,21 @@ def preflight():
     print("Espaço livre no filesystem do projeto:", round(free / 2**30, 1), "GiB")
     print("Confirme também o espaço do armazenamento interno do daemon Docker e o encaminhamento das portas na LAN.")
 
-def env_values(host):
+def env_values(host, port=443):
+    port = https_port(port)
     return {
         "BETTER_AUTH_SECRET": secrets.token_hex(32),
         "UPSTASH_REDIS_REST_TOKEN": secrets.token_hex(32),
         "OPENCUT_LAN_SYNC_TOKEN": secrets.token_hex(32),
         "OPENCUT_LAN_HOST": host,
-        "NEXT_PUBLIC_SITE_URL": "https://" + host,
+        "CUT_EDITOR_HTTPS_PORT": str(port),
+        "NEXT_PUBLIC_SITE_URL": https_url(host, port),
         "FREESOUND_CLIENT_ID": "placeholder",
         "FREESOUND_API_KEY": "placeholder",
         "MARBLE_WORKSPACE_KEY": "placeholder",
     }
 
-def create_env(host, path):
+def create_env(host, path, port=443):
     # O_EXCL is intentional: existing configuration and secrets are never replaced.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     try:
@@ -86,7 +100,7 @@ def create_env(host, path):
     except FileExistsError:
         return False
     with os.fdopen(fd, "w", encoding="utf-8") as out:
-        for k, v in env_values(host).items():
+        for k, v in env_values(host, port).items():
             out.write(f"{k}={v}\n")
     return True
 
@@ -98,10 +112,18 @@ def configured_host(path):
             return m[1].strip().strip("'\"")
     return None
 
+def configured_https_port(path):
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r"\s*CUT_EDITOR_HTTPS_PORT\s*=\s*([^#]+?)\s*(?:#.*)?", line)
+        if match:
+            return https_port(match[1].strip().strip("'\""))
+    return 443
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "init", "start", "status"))
     parser.add_argument("--lan-host", help="IPv4 do host ou endereço encaminhado da VM")
+    parser.add_argument("--https-port", type=https_port, help="Porta HTTPS publicada no host; padrão 443")
     parser.add_argument("--build", action="store_true", help="Somente desenvolvimento: compila imagens localmente")
     parser.add_argument("--lite", action="store_true", help="Inicia apenas serviços essenciais (override experimental)")
     args = parser.parse_args()
@@ -117,7 +139,7 @@ def main():
             print("Configuração existente preservada.")
         else:
             host = lan_host(args.lan_host)
-            print("Configuração criada." if create_env(host, path) else "Configuração existente preservada.")
+            print("Configuração criada." if create_env(host, path, args.https_port or 443) else "Configuração existente preservada.")
     if args.action == "check" and not path.exists():
         print("Preflight do daemon concluído; execute init para criar .env.")
         return
@@ -128,12 +150,15 @@ def main():
         raise RuntimeError("Defina OPENCUT_LAN_HOST no .env existente.")
     if args.lan_host and host != args.lan_host:
         raise RuntimeError("IP difere do .env existente. Ajuste OPENCUT_LAN_HOST e NEXT_PUBLIC_SITE_URL explicitamente.")
+    port = configured_https_port(path)
+    if args.https_port and args.https_port != port:
+        raise RuntimeError("Porta HTTPS difere do .env existente. Ajuste CUT_EDITOR_HTTPS_PORT e NEXT_PUBLIC_SITE_URL explicitamente.")
     compose = ["compose"]
     if args.lite:
         compose += ["-f", "docker-compose.yml", "-f", "deploy/mobile/compose.lite.yml"]
     docker(*compose, "config", "--quiet")
     print("LAN HTTP:", "http://" + host + ":3100")
-    print("LAN HTTPS:", "https://" + host, "(CA local precisa ser confiável)")
+    print("LAN HTTPS:", https_url(host, port), "(CA local precisa ser confiável)")
     if args.action == "start":
         status_export.PUBLIC.mkdir(mode=0o755,exist_ok=True)
         with updater.lock():
