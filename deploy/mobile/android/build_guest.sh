@@ -21,7 +21,8 @@ if [[ -e "$out_dir/rootfs.img" || -e "$out_dir/rootfs.img.gz" ]]; then
 fi
 
 docker run --rm -i --platform linux/arm64 \
-  -e ROOTFS_GIB="$guest_gib" -v "$out_dir:/out" alpine:3.23 sh -se <<'GUEST'
+  -e ROOTFS_GIB="$guest_gib" -e OUT_UID="$(id -u)" -e OUT_GID="$(id -g)" \
+  -v "$out_dir:/out" alpine:3.23 sh -se <<'GUEST'
 apk add --no-cache e2fsprogs coreutils
 root=/rootfs
 mkdir -p "$root/etc/apk/keys" "$root/etc/network" "$root/etc/init.d" "$root/etc/docker"
@@ -98,7 +99,9 @@ cp "$root/boot/vmlinuz-virt" /out/vmlinuz-virt
 cp "$root/boot/initramfs-virt" /out/initramfs-virt
 truncate -s "${ROOTFS_GIB}G" /out/rootfs.img
 mkfs.ext4 -F -q -O ^metadata_csum_seed,^orphan_file -d "$root" /out/rootfs.img
-chmod 644 /out/vmlinuz-virt /out/initramfs-virt /out/rootfs.img
+chown "$OUT_UID:$OUT_GID" /out/vmlinuz-virt /out/initramfs-virt /out/rootfs.img
+chmod 644 /out/vmlinuz-virt /out/initramfs-virt
+chmod 600 /out/rootfs.img
 GUEST
 
 gzip -1 -c "$out_dir/rootfs.img" > "$out_dir/rootfs.img.gz"
