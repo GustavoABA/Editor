@@ -16,6 +16,13 @@ import updater
 import status_export
 
 ROOT = Path(__file__).resolve().parents[2]
+MIN_COMPOSE = (2, 24, 4)
+
+def compose_version(value):
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9._-]+)?", value.strip())
+    if not match:
+        raise RuntimeError("Não foi possível identificar a versão do Docker Compose.")
+    return tuple(int(part) for part in match.groups())
 
 def docker(*args, capture=False):
     return subprocess.run(["docker", *args], cwd=ROOT, check=True,
@@ -50,10 +57,14 @@ def preflight():
     arch = info.get("Architecture")
     if arch not in ("x86_64", "amd64", "aarch64", "arm64"):
         raise RuntimeError("Arquitetura Docker não suportada: " + str(arch))
-    docker("compose", "version")
+    version = docker("compose", "version", "--short", capture=True)
+    if compose_version(version) < MIN_COMPOSE:
+        raise RuntimeError("Docker Compose >= 2.24.4 é necessário para o perfil Lite.")
     free = shutil.disk_usage(ROOT).free
-    print("Docker daemon:", arch, "| Espaço livre no filesystem do projeto:", round(free / 2**30, 1), "GiB")
-    print("Atenção: confirme também o espaço do armazenamento interno do daemon Docker.")
+    print("Docker daemon:", arch, "| Compose:", version.strip(), "| RAM do daemon:",
+          round(info.get("MemTotal", 0) / 2**30, 1), "GiB")
+    print("Espaço livre no filesystem do projeto:", round(free / 2**30, 1), "GiB")
+    print("Confirme também o espaço do armazenamento interno do daemon Docker e o encaminhamento das portas na LAN.")
 
 def env_values(host):
     return {

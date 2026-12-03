@@ -7,6 +7,7 @@ Pesquisa de projetos Android/QEMU, decisão técnica e critérios de homologaç�
 ## Pré-requisitos
 
 - Host Linux/VM com Docker Engine e Compose >= 2.24.4, Python 3, iproute2, espaço suficiente e rede LAN acessível.
+- `host.py check` confere a versão mínima do Compose, a arquitetura e a RAM informada pelo daemon. O espaço exibido é o do filesystem do projeto; confira separadamente o disco do daemon, especialmente quando ele está em uma VM.
 - AMD64 ou ARM64 do daemon; o suporte real ao ARM64 depende dos builds e dos testes. Android/Termux PRoot não garante suporte ao Docker Engine. Configure o daemon/VM para iniciar no boot pelo mecanismo do sistema.
 - Para VM, confirme bridge/port forwarding. Não exponha portas à internet. Preserve o nome Compose e diretório originais para instalações existentes.
 - A geração de .env usa segredos novos apenas se o arquivo não existir; configure credenciais opcionais separadamente e mantenha o arquivo privado.
@@ -66,6 +67,8 @@ O monitor consulta a release pública mais recente do repositório e procura cut
 ## CI / GHCR
 
 O workflow F13 Docker multiarch candidates valida testes Python e Compose, e constrói web, local-ai, parakeet e MCP para linux/amd64 e linux/arm64. Em PR não publica imagens. Após o workflow chegar à main, o disparo manual com publish_candidate pode publicar tags candidate-SHA no GHCR e reunir manifesto de candidatos. O manifesto é artefato de CI, NÃO release estável; candidato parcial ou falho não pode ser consumido pelo updater.
+
+O mesmo workflow agora executa um smoke **nativo ARM64** do perfil Lite em `ubuntu-24.04-arm`: compila web/MCP para o runner ARM, puxa dependências pelos digests fixados, inicia os serviços e testa saúde HTTP/HTTPS. Esse teste demonstra compatibilidade de runtime Linux ARM64 do perfil Lite quando aprovado; não mede consumo ou boot de um Android real. O perfil completo e os motores locais ainda requerem smoke ARM64 próprio.
 
 ## Atualizador experimental (F13-E/F, ativação manual)
 

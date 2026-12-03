@@ -2,12 +2,24 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("host", Path(__file__).with_name("host.py"))
 host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
 
 class HostTests(unittest.TestCase):
+    def test_compose_version_gate(self):
+        self.assertEqual(host.compose_version("v2.24.4\n"), (2, 24, 4))
+        self.assertEqual(host.compose_version("2.40.3"), (2, 40, 3))
+        for invalid in ("2.24", "Docker Compose version v2.40.3", "latest"):
+            with self.subTest(value=invalid), self.assertRaises(RuntimeError):
+                host.compose_version(invalid)
+        info = '{"OSType":"linux","Architecture":"aarch64","MemTotal":4294967296}'
+        with patch.object(host.shutil, "which", return_value="/usr/bin/docker"), patch.object(host, "docker", side_effect=[info, "2.24.3"]):
+            with self.assertRaisesRegex(RuntimeError, "2.24.4"):
+                host.preflight()
+
     def test_no_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"

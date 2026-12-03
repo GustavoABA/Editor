@@ -76,6 +76,48 @@ jobs:
           docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml config --format json > /tmp/lite.json
           python3 -c 'import json; s=json.load(open("/tmp/lite.json"))["services"]; assert "web" in s and "local-ai" not in s and "parakeet" not in s'
 
+  arm64-lite-smoke:
+    needs: host-tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      BETTER_AUTH_SECRET: arm64-smoke-secret-only-at-least-32-characters
+      UPSTASH_REDIS_REST_TOKEN: arm64-smoke-redis-token
+      OPENCUT_LAN_SYNC_TOKEN: arm64-smoke-lan-token-over-16-characters
+      NEXT_PUBLIC_SITE_URL: https://editor.lan
+      OPENCUT_LAN_HOST: editor.lan
+      FREESOUND_CLIENT_ID: placeholder
+      FREESOUND_API_KEY: placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm native architecture and Lite topology
+        run: |
+          case "$(docker info --format '{{.Architecture}}')" in aarch64|arm64) ;; *) exit 1 ;; esac
+          docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml config --quiet
+          docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml config --services | grep -qx web
+      - name: Build Cut Editor and MCP on native ARM64
+        run: docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml build web mcp-http
+      - name: Start Lite services from pinned images
+        run: |
+          docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml pull db redis serverless-redis-http caddy
+          docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml up -d --no-build --pull never --wait --wait-timeout 300 db redis serverless-redis-http web mcp-http caddy
+      - name: Verify editor, MCP and LAN HTTPS on ARM64
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:3100/api/health
+          curl --fail --silent --show-error http://127.0.0.1:3101/health
+          docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+          for attempt in $(seq 1 40); do
+            if docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/editor-lan-root.crt && curl --fail --silent --show-error --noproxy '*' --cacert /tmp/editor-lan-root.crt --resolve editor.lan:443:127.0.0.1 https://editor.lan/api/health; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+      - if: failure()
+        run: docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml logs --no-color --tail=100
+      - if: always()
+        run: docker compose -f docker-compose.yml -f deploy/mobile/compose.lite.yml down --volumes --remove-orphans
+
   build:
     needs: host-tests
     if: github.event_name != 'push' || (github.ref == 'refs/heads/main' && vars.F13_AUTO_CANDIDATES == 'true')
