@@ -4,6 +4,8 @@
 
 Pesquisa de projetos Android/QEMU, decisão técnica e critérios de homologação: [roteiro F13 Docker Mobile](../../docs/f13-docker-mobile-research-roadmap.md).
 
+O [protótipo de guest ARM64 para Android](android/README.md) constrói uma VM Alpine com Docker/Compose e oferece um iniciador QEMU para Termux. Ainda não constitui o APK final nem substitui o ensaio no telefone.
+
 ## Pré-requisitos
 
 - Host Linux/VM com Docker Engine e Compose >= 2.24.4, Python 3, iproute2, espaço suficiente e rede LAN acessível.

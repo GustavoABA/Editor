@@ -1,0 +1,63 @@
+name: F13 Android guest prototype
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guest:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build sparse Alpine ARM64 Docker guest
+        env:
+          ROOTFS_GIB: 8
+        run: bash deploy/mobile/android/build_guest.sh "$RUNNER_TEMP/vm-assets"
+      - name: Install QEMU for a native ARM64 boot test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
+      - name: Boot guest and verify Docker Engine and Compose
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/vm-assets"
+          qemu-system-aarch64 -machine virt -cpu cortex-a57 -accel tcg,thread=multi \
+            -smp 2 -m 2048 -kernel "$assets/vmlinuz-virt" -initrd "$assets/initramfs-virt" \
+            -append 'console=ttyAMA0 root=/dev/vda rw modules=ext4 quiet' \
+            -drive "if=none,id=hd0,format=raw,file=$assets/rootfs.img" \
+            -device virtio-blk-pci,drive=hd0 \
+            -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+            -display none -monitor none -serial file:/tmp/f13-guest-console.log &
+          vm_pid=$!
+          trap 'kill "$vm_pid" 2>/dev/null || true; wait "$vm_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            if grep -q CUT_EDITOR_DOCKER_READY /tmp/f13-guest-console.log 2>/dev/null; then
+              echo 'ARM64 guest booted with Docker Engine and Compose.'
+              exit 0
+            fi
+            if ! kill -0 "$vm_pid" 2>/dev/null; then
+              sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' /tmp/f13-guest-console.log | tail -40
+              exit 1
+            fi
+            sleep 2
+          done
+          sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' /tmp/f13-guest-console.log | tail -40
+          exit 1
+      - name: Verify candidate assets
+        run: |
+          cd "$RUNNER_TEMP/vm-assets"
+          sha256sum -c SHA256SUMS
+          du -h vmlinuz-virt initramfs-virt rootfs.img.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f13-arm64-guest-prototype-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/vm-assets/vmlinuz-virt
+            ${{ runner.temp }}/vm-assets/initramfs-virt
+            ${{ runner.temp }}/vm-assets/rootfs.img.gz
+            ${{ runner.temp }}/vm-assets/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
