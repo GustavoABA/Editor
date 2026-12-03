@@ -41,6 +41,7 @@ jobs:
           }
           CUT_EDITOR_VM_RAM_MB=2048 bash deploy/mobile/android/start_vm.sh start "$assets"
           bash deploy/mobile/android/start_vm.sh status "$assets"
+          test -S "$assets/serial.sock"
           wait_for_docker
           grep -q 'guest root password (shown once):' "$assets/serial.log"
           bash deploy/mobile/android/start_vm.sh stop "$assets"

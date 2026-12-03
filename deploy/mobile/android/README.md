@@ -10,7 +10,7 @@ O guest inicia Docker com socket Unix interno, sem listener TCP. Não há senha 
 
 ## Ensaio em telefone ARM64
 
-No Termux, instale o pacote oficial `qemu-system-aarch64-headless` e `procps`, copie os três assets para uma pasta privada, confira `sha256sum -c SHA256SUMS` antes de descompactar e rode `gzip -dk rootfs.img.gz`. Em seguida, copie `start_vm.sh` e execute `bash start_vm.sh start /caminho/privado/vm-assets`. Os comandos `status` e `stop` usam o mesmo diretório. Use espaço interno confiável, não armazenamento compartilhado com outros aplicativos.
+No Termux, instale os pacotes `qemu-system-aarch64-headless`, `procps` e `socat`, copie os três assets para uma pasta privada, confira `sha256sum -c SHA256SUMS` antes de descompactar e rode `gzip -dk rootfs.img.gz`. Em seguida, copie `start_vm.sh` e execute `bash start_vm.sh start /caminho/privado/vm-assets`. Os comandos `status`, `console` e `stop` usam o mesmo diretório. `console` abre uma conexão local interativa para instalar o Editor no guest; leia a senha do primeiro boot no `serial.log`. Use espaço interno confiável, não armazenamento compartilhado com outros aplicativos.
 
 O iniciador seleciona KVM quando `/dev/kvm` está acessível; caso contrário usa TCG. O padrão é 3072 MiB e 2 CPUs, ajustáveis por `CUT_EDITOR_VM_RAM_MB` e `CUT_EDITOR_VM_CPUS`. Ele encaminha **3100, 3101 e 8443** do guest para as mesmas portas do telefone. O guest precisa receber o Cut Editor por uma release estável assinada; instale com `--lan-host <IPv4 Wi-Fi do telefone> --https-port 8443 --lite --enable-boot` conforme o [guia de instalação](../README.md). O serviço OpenRC inicia o stack após o daemon no próximo boot da VM. Uma instalação já feita funciona offline com as imagens locais.
 

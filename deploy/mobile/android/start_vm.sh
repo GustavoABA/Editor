@@ -6,8 +6,8 @@ umask 077
 # socket; QEMU forwards only the Cut Editor application ports to the phone.
 action="${1:-}"
 assets="${2:-}"
-if [[ ! "$action" =~ ^(start|stop|status)$ || -z "$assets" ]]; then
-  echo 'Usage: start_vm.sh start|stop|status ASSET_DIRECTORY' >&2
+if [[ ! "$action" =~ ^(start|stop|status|console)$ || -z "$assets" ]]; then
+  echo 'Usage: start_vm.sh start|stop|status|console ASSET_DIRECTORY' >&2
   exit 2
 fi
 assets="$(cd "$assets" && pwd)"
@@ -32,6 +32,11 @@ case "$action" in
       exit 1
     fi
     exit 0
+    ;;
+  console)
+    if ! running; then echo 'VM não está ativa.' >&2; exit 1; fi
+    command -v socat >/dev/null || { echo 'Instale socat para abrir o console.' >&2; exit 2; }
+    exec socat -,raw,echo=0 "UNIX-CONNECT:$assets/serial.sock"
     ;;
   stop)
     if ! running; then
@@ -60,7 +65,7 @@ if running; then
   echo 'VM já está ativa.'
   exit 0
 fi
-rm -f "$pidfile" "$assets/monitor.sock"
+rm -f "$pidfile" "$assets/monitor.sock" "$assets/serial.sock"
 vm_ram="${CUT_EDITOR_VM_RAM_MB:-3072}"
 vm_cpus="${CUT_EDITOR_VM_CPUS:-2}"
 if ! [[ "$vm_ram" =~ ^[0-9]+$ && "$vm_cpus" =~ ^[0-9]+$ ]] ||
@@ -93,7 +98,9 @@ launch() {
     -device virtio-blk-pci,drive=hd0,romfile= \
     -netdev 'user,id=n0,hostfwd=tcp:0.0.0.0:3100-:3100,hostfwd=tcp:0.0.0.0:3101-:3101,hostfwd=tcp:0.0.0.0:8443-:8443' \
     -device virtio-net-pci,netdev=n0,romfile= \
-    -display none -serial "file:$serial" \
+    -display none \
+    -chardev "socket,id=serial0,path=$assets/serial.sock,server=on,wait=off,logfile=$serial,logappend=on" \
+    -serial chardev:serial0 \
     -monitor "unix:$assets/monitor.sock,server=on,wait=off" \
     -pidfile "$pidfile" -daemonize
 }
