@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import stat
 import subprocess
@@ -19,7 +20,14 @@ class BackupTests(unittest.TestCase):
             files={}
             for name in names:
                 p=root/name
-                p.write_bytes(name.encode())
+                if name.endswith(".tar"):
+                    with tarfile.open(p, "w") as archive:
+                        data=name.encode()
+                        member=tarfile.TarInfo("./data")
+                        member.size=len(data)
+                        archive.addfile(member, io.BytesIO(data))
+                else:
+                    p.write_bytes(name.encode())
                 files[name]=hashlib.sha256(p.read_bytes()).hexdigest()
             receipt=root/"receipt.json"
             updater.write(receipt,{"schema":1,"complete":True,"files":files,"volumes":volumes,"project":"test"})
@@ -27,6 +35,19 @@ class BackupTests(unittest.TestCase):
             (root/"config-env").write_text("corrupted")
             with self.assertRaises(ValueError):
                 backup.verify_receipt(receipt)
+
+    def test_archive_rejects_traversal_and_truncated_payload(self):
+        with tempfile.TemporaryDirectory() as d:
+            archive=Path(d)/"bad.tar"
+            with tarfile.open(archive,"w") as output:
+                member=tarfile.TarInfo("../outside")
+                member.size=4
+                output.addfile(member,io.BytesIO(b"test"))
+            with self.assertRaisesRegex(ValueError,"insegura"):
+                backup.verify_archive(archive)
+            archive.write_bytes(archive.read_bytes()[:100])
+            with self.assertRaises(ValueError):
+                backup.verify_archive(archive)
 
     def run_backup(self, root, *, installed=True, module_running=False, missing=None,
                    missing_config=False, in_use=None):

@@ -9,7 +9,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 
 import updater
 
@@ -24,6 +26,33 @@ def safe_name(value):
     if not isinstance(value,str) or not SAFE.fullmatch(value):
         raise ValueError("Nome de volume/arquivo inválido.")
     return value
+
+def verify_archive(archive):
+    """Read every archived byte and reject paths unsafe for a later restore."""
+    try:
+        with tarfile.open(archive, mode="r:*") as source:
+            count = 0
+            for member in source:
+                name = PurePosixPath(member.name)
+                if (name.is_absolute() or ".." in name.parts or
+                    not (member.isfile() or member.isdir() or member.issym() or member.islnk())):
+                    raise ValueError("Entrada insegura no backup: " + member.name)
+                if member.issym() or member.islnk():
+                    target = PurePosixPath(member.linkname)
+                    if target.is_absolute() or ".." in target.parts:
+                        raise ValueError("Link inseguro no backup: " + member.name)
+                if member.isfile():
+                    contents = source.extractfile(member)
+                    if contents is None:
+                        raise ValueError("Arquivo ilegível no backup: " + member.name)
+                    with contents:
+                        while contents.read(1024 * 1024):
+                            pass
+                count += 1
+            if not count:
+                raise ValueError("Arquivo de volume vazio no backup.")
+    except (tarfile.TarError, EOFError) as exc:
+        raise ValueError("Arquivo tar corrompido: " + archive.name) from exc
 
 def verify_receipt(receipt):
     if not receipt.is_file():
@@ -43,6 +72,8 @@ def verify_receipt(receipt):
         raise ValueError("Volumes essenciais ausentes do backup.")
     if any(name not in files for name in volumes.values()):
         raise ValueError("Arquivo de volume não registrado.")
+    for name in volumes.values():
+        verify_archive(receipt.parent / name)
     if not {"config-env","config-docker-compose.yml","config-Caddyfile","config-compose.lite.yml"}.issubset(files):
         raise ValueError("Configuração incompleta.")
     modules = data.get("modules", {})
@@ -55,6 +86,8 @@ def verify_receipt(receipt):
             or module.get("volumes") != expected or module.get("env") != EVOLUTION_ENV_ARCHIVE
             or not (set(expected.values()) | {EVOLUTION_ENV_ARCHIVE}).issubset(files)):
             raise ValueError("Backup da Evolution incompleto.")
+        for name in expected.values():
+            verify_archive(receipt.parent / name)
     elif EVOLUTION_ENV_ARCHIVE in files or any(name.startswith("evolution-volume-") for name in files):
         raise ValueError("Backup da Evolution sem registro no recibo.")
     return data
@@ -147,7 +180,7 @@ def backup(destination,lite):
                     helper,"-C","/backup","-cf","-","."],stdout=output,check=True,timeout=14400)
                 output.flush()
                 os.fsync(output.fileno())
-            subprocess.run(["tar","-tf",str(target)],stdout=subprocess.DEVNULL,check=True,timeout=14400)
+            verify_archive(target)
             files[target.name]=updater.digest(target)
             archives[logical]=target.name
         return archives
