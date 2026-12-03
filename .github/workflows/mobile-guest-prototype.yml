@@ -2,6 +2,11 @@ name: F13 Android guest prototype
 
 on:
   workflow_dispatch:
+  push:
+    branches: [teste/implementacao]
+    paths:
+      - deploy/mobile/android/**
+      - .github/workflows/mobile-guest-prototype.yml
 
 permissions:
   contents: read
