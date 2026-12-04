@@ -78,26 +78,41 @@ jobs:
           python3 -m http.server 8765 --bind 0.0.0.0 --directory "$RUNNER_TEMP/vm-release" > "$RUNNER_TEMP/vm-release-http.log" 2>&1 &
           server_pid=$!
           trap 'bash "$RUNNER_TEMP/start_vm.sh" stop "$assets" || bash "$RUNNER_TEMP/start_vm.sh" force-stop "$assets"; kill "$server_pid" 2>/dev/null || true' EXIT
-          CUT_EDITOR_VM_RAM_MB=3072 bash "$RUNNER_TEMP/start_vm.sh" start "$assets"
-          ready=0
-          for attempt in $(seq 1 150); do
-            if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then ready=1; break; fi
-            if ! bash "$RUNNER_TEMP/start_vm.sh" status "$assets" >/dev/null; then break; fi
-            sleep 2
-          done
-          if (( ready != 1 )); then
+          wait_for_docker() {
+            for attempt in $(seq 1 150); do
+              if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then return 0; fi
+              if ! bash "$RUNNER_TEMP/start_vm.sh" status "$assets" >/dev/null; then break; fi
+              sleep 2
+            done
             sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' "$assets/serial.log" | tail -60
+            return 1
+          }
+          probe_ports() {
+            for attempt in $(seq 1 60); do
+              if curl --fail --silent --max-time 5 http://127.0.0.1:3100/api/health >/dev/null &&
+                 curl --fail --silent --max-time 5 http://127.0.0.1:3101/health >/dev/null &&
+                 curl --fail --silent --max-time 5 --insecure --noproxy '*' \
+                   --resolve 192.168.1.20:8443:127.0.0.1 https://192.168.1.20:8443/api/health >/dev/null; then
+                return 0
+              fi
+              sleep 3
+            done
+            return 1
+          }
+          CUT_EDITOR_VM_RAM_MB=3072 bash "$RUNNER_TEMP/start_vm.sh" start "$assets"
+          wait_for_docker
+          python3 "$RUNNER_TEMP/vm_install_smoke.py" "$assets"
+          probe_ports
+          CUT_EDITOR_VM_STOP_TIMEOUT_SEC=180 bash "$RUNNER_TEMP/start_vm.sh" stop "$assets"
+          mv "$assets/serial.log" "$assets/serial-install.log"
+          CUT_EDITOR_VM_RAM_MB=3072 bash "$RUNNER_TEMP/start_vm.sh" start "$assets"
+          wait_for_docker
+          if grep -q 'guest root password (shown once):' "$assets/serial.log"; then
+            echo 'First-boot password was regenerated after editor reboot' >&2
             exit 1
           fi
-          python3 "$RUNNER_TEMP/vm_install_smoke.py" "$assets"
-          for port_path in '3100:/api/health' '3101:/health'; do
-            port="${port_path%%:*}"
-            path="${port_path#*:}"
-            curl --fail --silent --show-error --max-time 30 "http://127.0.0.1:$port$path"
-          done
-          curl --fail --silent --show-error --max-time 30 --insecure --noproxy '*' \
-            --resolve 192.168.1.20:8443:127.0.0.1 https://192.168.1.20:8443/api/health
-          echo 'Cut Editor Lite served HTTP, MCP and HTTPS through the ARM64 VM.'
+          probe_ports
+          echo 'Cut Editor Lite served HTTP, MCP and HTTPS after graceful ARM64 VM reboot.'
       - name: Verify guest image assets
         if: always()
         run: |
