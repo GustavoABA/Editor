@@ -34,7 +34,7 @@ REPOS
 cp /etc/apk/repositories "$root/etc/apk/repositories"
 apk add --root "$root" --initdb --no-cache --repositories-file /etc/apk/repositories \
   alpine-base openrc linux-virt docker docker-cli-compose python3 openssl \
-  ca-certificates curl iproute2 iptables ip6tables
+  ca-certificates curl iproute2 iptables ip6tables qemu-guest-agent qemu-guest-agent-openrc
 
 cat > "$root/etc/network/interfaces" <<'NETWORK'
 auto lo
@@ -91,6 +91,7 @@ chmod 755 "$root/etc/init.d/cut-editor-docker-check"
 chroot "$root" rc-update add networking boot
 chroot "$root" rc-update add cut-editor-firstboot boot
 chroot "$root" rc-update add docker default
+chroot "$root" rc-update add qemu-guest-agent default
 chroot "$root" rc-update add cut-editor-docker-check default
 
 kernel_version="$(ls "$root/lib/modules" | head -n 1)"

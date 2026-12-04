@@ -24,12 +24,12 @@ jobs:
       - name: Install QEMU for a native ARM64 boot test
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm
+          sudo apt-get install -y --no-install-recommends qemu-system-arm socat
       - name: Boot guest and verify Docker Engine and Compose
         run: |
           set -euo pipefail
           assets="$RUNNER_TEMP/vm-assets"
-          trap 'bash deploy/mobile/android/start_vm.sh stop "$assets"' EXIT
+          trap 'bash deploy/mobile/android/start_vm.sh stop "$assets" || bash deploy/mobile/android/start_vm.sh force-stop "$assets"' EXIT
           wait_for_docker() {
             for attempt in $(seq 1 150); do
               if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then return 0; fi

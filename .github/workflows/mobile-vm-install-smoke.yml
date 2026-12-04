@@ -22,8 +22,8 @@ jobs:
       CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
     steps:
       - uses: actions/checkout@v4
-      - name: Keep VM test driver from this workflow revision
-        run: cp deploy/mobile/android/vm_install_smoke.py "$RUNNER_TEMP/vm_install_smoke.py"
+      - name: Keep VM runtime test scripts from this workflow revision
+        run: cp deploy/mobile/android/{vm_install_smoke.py,build_guest.sh,start_vm.sh} "$RUNNER_TEMP/"
       - name: Verify candidate provenance and deployment hashes
         run: |
           [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
@@ -68,21 +68,21 @@ jobs:
       - name: Build disposable Alpine ARM64 Docker guest
         env:
           ROOTFS_GIB: 8
-        run: bash deploy/mobile/android/build_guest.sh "$RUNNER_TEMP/vm-assets"
+        run: bash "$RUNNER_TEMP/build_guest.sh" "$RUNNER_TEMP/vm-assets"
       - name: Install editor inside guest and probe forwarded ports
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm
+          sudo apt-get install -y --no-install-recommends qemu-system-arm socat
           assets="$RUNNER_TEMP/vm-assets"
           python3 -m http.server 8765 --bind 0.0.0.0 --directory "$RUNNER_TEMP/vm-release" > "$RUNNER_TEMP/vm-release-http.log" 2>&1 &
           server_pid=$!
-          trap 'bash deploy/mobile/android/start_vm.sh stop "$assets"; kill "$server_pid" 2>/dev/null || true' EXIT
-          CUT_EDITOR_VM_RAM_MB=3072 bash deploy/mobile/android/start_vm.sh start "$assets"
+          trap 'bash "$RUNNER_TEMP/start_vm.sh" stop "$assets" || bash "$RUNNER_TEMP/start_vm.sh" force-stop "$assets"; kill "$server_pid" 2>/dev/null || true' EXIT
+          CUT_EDITOR_VM_RAM_MB=3072 bash "$RUNNER_TEMP/start_vm.sh" start "$assets"
           ready=0
           for attempt in $(seq 1 150); do
             if grep -q CUT_EDITOR_DOCKER_READY "$assets/serial.log" 2>/dev/null; then ready=1; break; fi
-            if ! bash deploy/mobile/android/start_vm.sh status "$assets" >/dev/null; then break; fi
+            if ! bash "$RUNNER_TEMP/start_vm.sh" status "$assets" >/dev/null; then break; fi
             sleep 2
           done
           if (( ready != 1 )); then

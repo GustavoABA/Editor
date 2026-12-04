@@ -6,8 +6,8 @@ umask 077
 # socket; QEMU forwards only the Cut Editor application ports to the phone.
 action="${1:-}"
 assets="${2:-}"
-if [[ ! "$action" =~ ^(start|stop|status|console)$ || -z "$assets" ]]; then
-  echo 'Usage: start_vm.sh start|stop|status|console ASSET_DIRECTORY' >&2
+if [[ ! "$action" =~ ^(start|stop|force-stop|status|console)$ || -z "$assets" ]]; then
+  echo 'Usage: start_vm.sh start|stop|force-stop|status|console ASSET_DIRECTORY' >&2
   exit 2
 fi
 assets="$(cd "$assets" && pwd)"
@@ -20,7 +20,19 @@ running() {
   pid="$(cat "$pidfile")"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  ps -p "$pid" -o args= 2>/dev/null | grep -Fq 'qemu-system-aarch64'
+  ps -p "$pid" -o args= 2>/dev/null | grep -Fq -- "$assets/rootfs.img"
+}
+
+wait_for_exit() {
+  local seconds="$1"
+  for (( attempt=0; attempt<seconds*2; attempt++ )); do
+    if ! running; then
+      rm -f "$pidfile"
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
 }
 
 case "$action" in
@@ -41,11 +53,41 @@ case "$action" in
   stop)
     if ! running; then
       echo 'VM já está parada'
+      rm -f "$pidfile"
+      exit 0
+    fi
+    stop_timeout="${CUT_EDITOR_VM_STOP_TIMEOUT_SEC:-90}"
+    if ! [[ "$stop_timeout" =~ ^[0-9]+$ ]] || (( stop_timeout < 5 || stop_timeout > 300 )); then
+      echo 'CUT_EDITOR_VM_STOP_TIMEOUT_SEC must be 5..300.' >&2
+      exit 2
+    fi
+    command -v socat >/dev/null || { echo 'Instale socat para desligar o guest com segurança.' >&2; exit 2; }
+    if [[ ! -S "$assets/agent.sock" ]] ||
+       ! printf '%s\n' '{"execute":"guest-ping"}' | socat -T 3 - "UNIX-CONNECT:$assets/agent.sock" 2>/dev/null | grep -Eq '"return"[[:space:]]*:[[:space:]]*\{[[:space:]]*\}'; then
+      echo 'Agente do guest indisponível. Tente novamente ou use force-stop como último recurso.' >&2
+      exit 1
+    fi
+    printf '%s\n' '{"execute":"guest-shutdown","arguments":{"mode":"powerdown"}}' | \
+      socat -u - "UNIX-CONNECT:$assets/agent.sock" >/dev/null || true
+    if ! wait_for_exit "$stop_timeout"; then
+      echo 'Guest não desligou no prazo. Consulte o console antes de usar force-stop.' >&2
+      exit 1
+    fi
+    echo 'VM desligada pelo guest; disco persistente preservado.'
+    exit 0
+    ;;
+  force-stop)
+    if ! running; then
+      rm -f "$pidfile"
+      echo 'VM já está parada'
       exit 0
     fi
     kill "$(cat "$pidfile")"
-    rm -f "$pidfile"
-    echo 'VM encerrada; disco persistente preservado.'
+    if ! wait_for_exit 30; then
+      echo 'QEMU não encerrou após SIGTERM; disco pode estar em uso.' >&2
+      exit 1
+    fi
+    echo 'QEMU interrompido sem desligamento do guest; verifique os dados antes de reutilizar.'
     exit 0
     ;;
 esac
@@ -65,7 +107,7 @@ if running; then
   echo 'VM já está ativa.'
   exit 0
 fi
-rm -f "$pidfile" "$assets/monitor.sock" "$assets/serial.sock"
+rm -f "$pidfile" "$assets/monitor.sock" "$assets/serial.sock" "$assets/agent.sock"
 vm_ram="${CUT_EDITOR_VM_RAM_MB:-3072}"
 vm_cpus="${CUT_EDITOR_VM_CPUS:-2}"
 if ! [[ "$vm_ram" =~ ^[0-9]+$ && "$vm_cpus" =~ ^[0-9]+$ ]] ||
@@ -101,6 +143,9 @@ launch() {
     -display none \
     -chardev "socket,id=serial0,path=$assets/serial.sock,server=on,wait=off,logfile=$serial,logappend=on" \
     -serial chardev:serial0 \
+    -chardev "socket,id=qga0,path=$assets/agent.sock,server=on,wait=off" \
+    -device virtio-serial-pci,id=virtio-serial0,romfile= \
+    -device virtserialport,chardev=qga0,name=org.qemu.guest_agent.0 \
     -monitor "unix:$assets/monitor.sock,server=on,wait=off" \
     -pidfile "$pidfile" -daemonize
 }

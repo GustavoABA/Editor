@@ -1,4 +1,5 @@
 import importlib.util
+from contextlib import nullcontext
 from pathlib import Path
 import tempfile
 import unittest
@@ -54,6 +55,20 @@ class HostTests(unittest.TestCase):
             self.assertEqual(len(a[key]), 64)
             self.assertNotEqual(a[key], b[key])
         self.assertEqual(a["NEXT_PUBLIC_SITE_URL"], "https://192.168.1.3")
+
+    def test_stop_lite_stops_containers_without_removing_volumes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            host.create_env("192.168.1.20", root / ".env", 8443)
+            with patch.object(host, "ROOT", root), patch.object(host, "preflight"), \
+                    patch.object(host.updater, "lock", return_value=nullcontext()), \
+                    patch.object(host, "docker") as docker, \
+                    patch("sys.argv", ["host.py", "stop", "--lite"]):
+                host.main()
+            commands = [call.args for call in docker.call_args_list]
+            self.assertIn(("compose", "-f", "docker-compose.yml", "-f",
+                           "deploy/mobile/compose.lite.yml", "stop", "--timeout", "45"), commands)
+            self.assertFalse(any("down" in command or "up" in command for command in commands))
 
 if __name__ == "__main__":
     unittest.main()

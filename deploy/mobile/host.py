@@ -121,7 +121,7 @@ def configured_https_port(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "init", "start", "status"))
+    parser.add_argument("action", choices=("check", "init", "start", "stop", "status"))
     parser.add_argument("--lan-host", help="IPv4 do host ou endereço encaminhado da VM")
     parser.add_argument("--https-port", type=https_port, help="Porta HTTPS publicada no host; padrão 443")
     parser.add_argument("--build", action="store_true", help="Somente desenvolvimento: compila imagens localmente")
@@ -157,6 +157,10 @@ def main():
     if args.lite:
         compose += ["-f", "docker-compose.yml", "-f", "deploy/mobile/compose.lite.yml"]
     docker(*compose, "config", "--quiet")
+    if args.action == "stop":
+        with updater.lock():
+            docker(*compose, "stop", "--timeout", "45")
+        return
     print("LAN HTTP:", "http://" + host + ":3100")
     print("LAN HTTPS:", https_url(host, port), "(CA local precisa ser confiável)")
     if args.action == "start":

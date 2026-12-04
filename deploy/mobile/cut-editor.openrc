@@ -16,3 +16,13 @@ start() {
     fi
     eend $?
 }
+
+stop() {
+    ebegin "Stopping Cut Editor containers"
+    if [ -f "@CUT_EDITOR_ROOT@/.cut-editor/mobile-lite" ]; then
+        /usr/bin/python3 "@CUT_EDITOR_ROOT@/deploy/mobile/host.py" stop --lite
+    else
+        /usr/bin/python3 "@CUT_EDITOR_ROOT@/deploy/mobile/host.py" stop
+    fi
+    eend $?
+}
