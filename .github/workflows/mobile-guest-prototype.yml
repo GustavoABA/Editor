@@ -62,8 +62,9 @@ jobs:
                   except socket.timeout:
                       continue
                   if marker in received:
+                  output = bytes(received)
                       received.clear()
-                      return
+                  return output
               excerpt = bytes(received[-1200:]).decode(errors='replace').replace(password.group(1), '[redacted]')
               raise AssertionError(f'guest console did not reach {marker!r}: {excerpt}')
           client.sendall(b'\n')
@@ -76,6 +77,8 @@ jobs:
           expect(b'# ', 30)
           client.sendall(b'docker run --rm hello-world && echo CUT_EDITOR_CONTAINER_OK\n')
           expect(b'CUT_EDITOR_CONTAINER_OK', 180)
+          client.sendall(b'rc-service qemu-guest-agent status; ls -l /dev/virtio-ports; echo CUT_EDITOR_QGA_CHECK\n')
+          print(expect(b'CUT_EDITOR_QGA_CHECK', 30).decode(errors='replace')[-1200:])
           client.sendall(b'printf CUT_EDITOR_VM_PORT_OK > /tmp/index.html; for port in 3100 3101 8443; do python3 -m http.server "$port" --bind 0.0.0.0 --directory /tmp >"/tmp/http-$port.log" 2>&1 & done; echo CUT_EDITOR_PORTS_READY\n')
           expect(b'CUT_EDITOR_PORTS_READY', 30)
           client.close()
@@ -89,6 +92,7 @@ jobs:
             done
           done
           echo 'All three forwarded application ports reached the host.'
+          printf '%s\n' '{"execute":"guest-ping"}' | socat -T 3 - "UNIX-CONNECT:$assets/agent.sock" || true
           bash deploy/mobile/android/start_vm.sh stop "$assets"
           mv "$assets/serial.log" "$assets/serial-first-boot.log"
           sleep 2
@@ -104,6 +108,12 @@ jobs:
           cd "$RUNNER_TEMP/vm-assets"
           sha256sum -c SHA256SUMS
           du -h vmlinuz-virt initramfs-virt rootfs.img.gz
+      - name: Print redacted guest diagnostics after failure
+        if: failure()
+        run: |
+          if test -f "$RUNNER_TEMP/vm-assets/serial.log"; then
+            sed -E 's/(guest root password \(shown once\): ).*/\1[redacted]/' "$RUNNER_TEMP/vm-assets/serial.log" | tail -80
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: f13-arm64-guest-prototype-${{ github.sha }}
