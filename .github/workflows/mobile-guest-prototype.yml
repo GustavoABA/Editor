@@ -77,7 +77,7 @@ jobs:
           expect(b'# ', 30)
           client.sendall(b'docker run --rm hello-world && echo CUT_EDITOR_CONTAINER_OK\n')
           expect(b'CUT_EDITOR_CONTAINER_OK', 180)
-          client.sendall(b'rc-service qemu-guest-agent status; ls -l /dev/virtio-ports; echo CUT_EDITOR_QGA_CHECK\n')
+          client.sendall(b'rc-service qemu-guest-agent status; ls -l /dev/virtio-ports; tail -15 /var/log/qemu-ga.log; echo CUT_EDITOR_QGA_CHECK\n')
           print(expect(b'CUT_EDITOR_QGA_CHECK', 30).decode(errors='replace')[-1200:])
           client.sendall(b'printf CUT_EDITOR_VM_PORT_OK > /tmp/index.html; for port in 3100 3101 8443; do python3 -m http.server "$port" --bind 0.0.0.0 --directory /tmp >"/tmp/http-$port.log" 2>&1 & done; echo CUT_EDITOR_PORTS_READY\n')
           expect(b'CUT_EDITOR_PORTS_READY', 30)
@@ -93,6 +93,17 @@ jobs:
           done
           echo 'All three forwarded application ports reached the host.'
           printf '%s\n' '{"execute":"guest-ping"}' | socat -T 3 - "UNIX-CONNECT:$assets/agent.sock" || true
+          python3 - "$assets/agent.sock" <<'PY'
+          import socket, sys
+          try:
+              with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                  connection.settimeout(5)
+                  connection.connect(sys.argv[1])
+                  connection.sendall(b'{"execute":"guest-ping"}\n')
+                  print('QGA Python reply:', repr(connection.recv(256)))
+          except (OSError, TimeoutError) as exc:
+              print('QGA Python probe failed:', type(exc).__name__, str(exc))
+          PY
           bash deploy/mobile/android/start_vm.sh stop "$assets"
           mv "$assets/serial.log" "$assets/serial-first-boot.log"
           sleep 2
