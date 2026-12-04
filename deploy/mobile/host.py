@@ -160,6 +160,7 @@ def main():
     if args.action == "stop":
         with updater.lock():
             docker(*compose, "stop", "--timeout", "45")
+        print("CUT_EDITOR_COMPOSE_STOP_OK")
         return
     print("LAN HTTP:", "http://" + host + ":3100")
     print("LAN HTTPS:", https_url(host, port), "(CA local precisa ser confiável)")

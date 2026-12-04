@@ -104,6 +104,10 @@ jobs:
           python3 "$RUNNER_TEMP/vm_install_smoke.py" "$assets"
           probe_ports
           CUT_EDITOR_VM_STOP_TIMEOUT_SEC=180 bash "$RUNNER_TEMP/start_vm.sh" stop "$assets"
+          if ! grep -q 'CUT_EDITOR_COMPOSE_STOP_OK' "$assets/serial.log"; then
+            echo 'Cut Editor containers did not report a clean Compose stop' >&2
+            exit 1
+          fi
           mv "$assets/serial.log" "$assets/serial-install.log"
           CUT_EDITOR_VM_RAM_MB=3072 bash "$RUNNER_TEMP/start_vm.sh" start "$assets"
           wait_for_docker
