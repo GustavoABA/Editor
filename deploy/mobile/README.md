@@ -6,6 +6,8 @@ Pesquisa de projetos Android/QEMU, decisão técnica e critérios de homologaç�
 
 O [protótipo de guest ARM64 para Android](android/README.md) constrói uma VM Alpine com Docker/Compose e oferece um iniciador QEMU para Termux. Ainda não constitui o APK final nem substitui o ensaio no telefone.
 
+Ao parar a VM do protótipo, use `bash start_vm.sh stop <diretório-dos-assets>`. O QEMU Guest Agent solicita o desligamento do Alpine; o serviço OpenRC do Cut Editor executa `docker compose stop --timeout 45` antes de o daemon Docker encerrar. O comando aguarda a saída do QEMU e não remove volumes. `force-stop` serve apenas para recuperar um guest que não respondeu ao desligamento; depois dele, verifique os dados antes de reiniciar.
+
 ## Pré-requisitos
 
 - Host Linux/VM com Docker Engine e Compose >= 2.24.4, Python 3, iproute2, espaço suficiente e rede LAN acessível.
