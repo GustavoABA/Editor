@@ -62,9 +62,9 @@ jobs:
                   except socket.timeout:
                       continue
                   if marker in received:
-                  output = bytes(received)
+                      output = bytes(received)
                       received.clear()
-                  return output
+                      return output
               excerpt = bytes(received[-1200:]).decode(errors='replace').replace(password.group(1), '[redacted]')
               raise AssertionError(f'guest console did not reach {marker!r}: {excerpt}')
           client.sendall(b'\n')
