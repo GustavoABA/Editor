@@ -24,7 +24,7 @@ jobs:
       - name: Install QEMU for a native ARM64 boot test
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm socat
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
       - name: Boot guest and verify Docker Engine and Compose
         run: |
           set -euo pipefail
@@ -92,7 +92,6 @@ jobs:
             done
           done
           echo 'All three forwarded application ports reached the host.'
-          printf '%s\n' '{"execute":"guest-ping"}' | socat -T 3 - "UNIX-CONNECT:$assets/agent.sock" || true
           python3 - "$assets/agent.sock" <<'PY'
           import socket, sys
           try:

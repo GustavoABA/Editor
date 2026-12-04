@@ -61,14 +61,41 @@ case "$action" in
       echo 'CUT_EDITOR_VM_STOP_TIMEOUT_SEC must be 5..300.' >&2
       exit 2
     fi
-    command -v socat >/dev/null || { echo 'Instale socat para desligar o guest com segurança.' >&2; exit 2; }
-    if [[ ! -S "$assets/agent.sock" ]] ||
-       ! printf '%s\n' '{"execute":"guest-ping"}' | socat -T 3 - "UNIX-CONNECT:$assets/agent.sock" 2>/dev/null | grep -Eq '"return"[[:space:]]*:[[:space:]]*\{[[:space:]]*\}'; then
+    command -v python3 >/dev/null || { echo 'Instale Python no Termux para desligar o guest com segurança.' >&2; exit 2; }
+    if [[ ! -S "$assets/agent.sock" ]] || ! python3 - "$assets/agent.sock" <<'PY'
+import json
+import secrets
+import socket
+import sys
+import time
+
+nonce = secrets.randbits(63)
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+    connection.settimeout(5)
+    connection.connect(sys.argv[1])
+    command = {"execute": "guest-sync-delimited", "arguments": {"id": nonce}}
+    connection.sendall(b"\xff" + json.dumps(command).encode() + b"\n")
+    deadline = time.monotonic() + 5
+    received = b""
+    while time.monotonic() < deadline:
+        block = connection.recv(4096)
+        if not block:
+            raise RuntimeError("Guest Agent closed its channel")
+        received = (received + block)[-65536:]
+        marker = received.rfind(b"\xff")
+        if marker >= 0 and b"\n" in received[marker + 1:]:
+            reply = json.loads(received[marker + 1:].split(b"\n", 1)[0])
+            if reply.get("return") == nonce:
+                break
+    else:
+        raise RuntimeError("Guest Agent did not synchronize")
+    shutdown = {"execute": "guest-shutdown", "arguments": {"mode": "powerdown"}}
+    connection.sendall(json.dumps(shutdown).encode() + b"\n")
+PY
+    then
       echo 'Agente do guest indisponível. Tente novamente ou use force-stop como último recurso.' >&2
       exit 1
     fi
-    printf '%s\n' '{"execute":"guest-shutdown","arguments":{"mode":"powerdown"}}' | \
-      socat -u - "UNIX-CONNECT:$assets/agent.sock" >/dev/null || true
     if ! wait_for_exit "$stop_timeout"; then
       echo 'Guest não desligou no prazo. Consulte o console antes de usar force-stop.' >&2
       exit 1
@@ -82,7 +109,10 @@ case "$action" in
       echo 'VM já está parada'
       exit 0
     fi
-    kill "$(cat "$pidfile")"
+    pid="$(cat "$pidfile" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid"
+    fi
     if ! wait_for_exit 30; then
       echo 'QEMU não encerrou após SIGTERM; disco pode estar em uso.' >&2
       exit 1

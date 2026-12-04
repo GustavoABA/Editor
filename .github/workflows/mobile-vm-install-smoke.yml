@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm socat
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
           assets="$RUNNER_TEMP/vm-assets"
           python3 -m http.server 8765 --bind 0.0.0.0 --directory "$RUNNER_TEMP/vm-release" > "$RUNNER_TEMP/vm-release-http.log" 2>&1 &
           server_pid=$!
