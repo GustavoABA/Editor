@@ -93,5 +93,29 @@ class InstallTests(unittest.TestCase):
                                 Path("missing.pem"), target, "192.168.1.20", True, enable_boot=True)
             self.assertFalse(target.exists())
 
+    def test_openrc_starts_in_install_boot_and_keeps_retry_state_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            state = target / ".cut-editor"
+            state.mkdir()
+            active = state / "active.json"
+            pending = state / "install-pending.json"
+            active.write_text("{}")
+            pending.write_text("{}")
+            def start_service(*args, **kwargs):
+                self.assertEqual(args, ("rc-service", "cut-editor", "start"))
+                self.assertTrue(active.is_file())
+            with patch.object(install, "configure_openrc_boot") as register, \
+                 patch.object(install, "run", side_effect=start_service):
+                install.start_openrc_for_current_boot(target, active)
+            register.assert_called_once_with(target)
+            self.assertTrue(active.exists())
+            with patch.object(install, "configure_openrc_boot"), \
+                 patch.object(install, "run", side_effect=RuntimeError("start failed")):
+                with self.assertRaisesRegex(RuntimeError, "start failed"):
+                    install.start_openrc_for_current_boot(target, active)
+            self.assertFalse(active.exists())
+            self.assertTrue(pending.exists())
+
 if __name__ == "__main__":
     unittest.main()

@@ -99,6 +99,16 @@ def configure_openrc_boot(target):
         destination.chmod(0o755)
     run("rc-update", "add", "cut-editor", "default", cwd=target, timeout=30)
 
+def start_openrc_for_current_boot(target, active):
+    try:
+        configure_openrc_boot(target)
+        # Registration alone starts the service only on the next boot. Mark it
+        # running now so OpenRC invokes stop() on the first shutdown too.
+        run("rc-service", "cut-editor", "start", cwd=target, timeout=180)
+    except Exception:
+        active.unlink(missing_ok=True)
+        raise
+
 def install(manifest, signature, bundle, key, target, lan_ip, lite, enable_boot=False, https_port=443):
     if not target.is_absolute() or target == Path("/") or target.is_symlink():
         raise ValueError("Informe um diretório absoluto de instalação que não seja symlink.")
@@ -149,13 +159,14 @@ def install(manifest, signature, bundle, key, target, lan_ip, lite, enable_boot=
     with opener.open("http://127.0.0.1:3100/api/health", timeout=15) as response:
         if response.status != 200:
             raise RuntimeError("Interface não respondeu ao healthcheck HTTP.")
-    if enable_boot:
-        configure_openrc_boot(target)
-    release_monitor.save_state(state / "active.json", {
+    active = state / "active.json"
+    release_monitor.save_state(active, {
         "commit": data["commit"], "sequence": data["sequence"], "lite": lite,
         "httpsPort": https_port,
         "dataSchema": data["dataSchema"], "overrideHash": updater.digest(override),
         "installedAt": updater.now()})
+    if enable_boot:
+        start_openrc_for_current_boot(target, active)
     (state / "install-pending.json").unlink()
     status_export.export(state, directory=target / ".cut-editor-status")
     print("Cut Editor instalado; confirme as portas encaminhadas e o acesso por outro aparelho da LAN.")
